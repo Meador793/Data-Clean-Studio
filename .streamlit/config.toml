@@ -1,6 +1,9 @@
 [server]
 # GGUF models and large extracts can be several GB. Uploads are held in memory by Streamlit,
 # so for very large models prefer copying the file into the models/ folder.
+# Only reachable from this computer. The launchers also turn on HTTPS (core/secure.py).
+address = "localhost"
+enableXsrfProtection = true
 maxUploadSize = 20000
 maxMessageSize = 1000
 headless = false

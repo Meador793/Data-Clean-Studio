@@ -1,4 +1,4 @@
-# Core app (Python 3.10+)
+# Core app (Python 3.11+)
 streamlit>=1.50
 pandas>=2.2
 numpy>=1.26
@@ -8,3 +8,5 @@ pyarrow>=15
 rapidfuzz>=3.6
 scipy>=1.11
 altair>=5
+cryptography>=42      # TLS certificate + AES-256-GCM encryption of downloads
+certifi

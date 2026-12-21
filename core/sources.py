@@ -142,17 +142,48 @@ def build_url(dialect: str, host: str = "", port: int | None = None, database: s
                                 port=port or None, database=database or None, query=extra or {})
 
 
-def connect(url) -> "sa.Engine":
+def connect(url, require_tls: bool = True, verify: bool = True, ca_file: str | None = None):
+    """Connect and return (engine, transport description). Network connections require TLS by default."""
     import sqlalchemy as sa
+    from . import secure
+    url = sa.engine.make_url(url) if isinstance(url, str) else url
+    connect_args = {}
     try:
-        eng = sa.create_engine(url, pool_pre_ping=True)
+        if require_tls:
+            secure.check_url(url, verify)
+            query, connect_args = secure.tls_settings(url.drivername, verify, ca_file or None)
+            if query:
+                url = url.update_query_dict(query)
+        eng = sa.create_engine(url, pool_pre_ping=True, connect_args=connect_args)
         with eng.connect() as conn:
             conn.execute(sa.text("SELECT 1") if eng.dialect.name != "oracle" else sa.text("SELECT 1 FROM DUAL"))
-        return eng
+        if require_tls:
+            transport = secure.describe_transport(eng)
+        else:
+            transport = ("Local file: no network connection" if url.drivername.startswith(secure.LOCAL_DRIVERS)
+                         else "NOT ENCRYPTED: the TLS requirement was turned off")
+        return eng, transport
+    except secure.SecurityError as e:
+        raise SourceError(str(e))
     except ModuleNotFoundError as e:
         raise SourceError(f"Database driver not installed: {e.name}. Run: pip install {driver_hint(str(url))}")
     except Exception as e:
-        raise SourceError(f"Could not connect: {_scrub(str(e))}")
+        msg = _scrub(str(e))
+        if require_tls and any(w in msg.lower() for w in ("certificate", "ssl", "tls", "root.crt")):
+            msg += (" — If your server uses a private CA (e.g. Amazon RDS), give its CA file; if it uses a self-signed "
+                    "certificate, untick 'Verify server certificate' (traffic stays encrypted).")
+        raise SourceError(f"Could not connect: {msg}")
+
+
+def sqlite_from_bytes(data: bytes):
+    """Open an uploaded SQLite file in memory only, so it never lands on disk (encryption at rest)."""
+    import sqlite3
+    import sqlalchemy as sa
+    if not data.startswith(b"SQLite format 3\x00"):
+        raise SourceError("This is not a SQLite database file")
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.deserialize(data)
+    return sa.create_engine("sqlite://", creator=lambda: con, poolclass=sa.pool.StaticPool)
 
 
 def driver_hint(url: str) -> str:
@@ -236,9 +267,16 @@ def read_query(engine, sql: str, limit: int | None = 100_000) -> pd.DataFrame:
     import sqlalchemy as sa
     body = validate_select(sql)
     with engine.connect() as conn:
-        res = conn.exec_driver_sql(body)  # raw: no bind-param parsing of ':' in casts/literals
-        rows = res.fetchmany(limit) if limit else res.fetchall()
-        return pd.DataFrame(rows, columns=list(res.keys()))
+        cur = _raw_execute(conn, body)
+        rows = cur.fetchmany(limit) if limit else cur.fetchall()
+        return pd.DataFrame([tuple(r) for r in rows], columns=[d[0] for d in cur.description])
+
+
+def _raw_execute(conn, sql: str):
+    """Run SQL on the DBAPI cursor with no parameters, so ':' and '%' (LIKE '%x%') are never read as bind markers."""
+    cur = conn.connection.cursor()
+    cur.execute(sql)
+    return cur
 
 
 def _prep(df: pd.DataFrame) -> pd.DataFrame:
@@ -293,7 +331,7 @@ def execute_statements(engine, statements: list[str]) -> list[str]:
     try:
         with engine.begin() as conn:
             for st in statements:
-                conn.exec_driver_sql(st)
+                _raw_execute(conn, st)
                 done.append(st.split("\n", 1)[0][:120])
     except Exception as e:
         raise SourceError(f"SQL failed and was rolled back (where the database supports transactional DDL): {_scrub(str(e))}")

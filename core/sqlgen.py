@@ -42,6 +42,22 @@ _PY_TO = {
 _MSSQL_STYLES = {"%m/%d/%Y": 101, "%d/%m/%Y": 103, "%Y-%m-%d": 23, "%Y%m%d": 112, "%d.%m.%Y": 104, "%d-%m-%Y": 105}
 
 
+_FMT_RE = {"%Y": "[0-9]{4}", "%y": "[0-9]{2}", "%m": "(0?[1-9]|1[0-2])", "%d": "(0?[1-9]|[12][0-9]|3[01])",
+           "%H": "([01]?[0-9]|2[0-3])", "%M": "[0-5][0-9]", "%S": "[0-5][0-9]", "%b": "[A-Za-z]{3}"}
+
+
+def fmt_regex(fmt: str, full: bool = True) -> str:
+    """Anchored regex for a strptime format (used to guard engines whose date casts raise on bad input)."""
+    out, i = "", 0
+    while i < len(fmt):
+        tok = fmt[i:i + 2]
+        if tok in _FMT_RE:
+            out, i = out + _FMT_RE[tok], i + 2
+        else:
+            out, i = out + re.escape(fmt[i]), i + 1
+    return f"^{out}$" if full else f"^{out}"
+
+
 class D:
     """Dialect helper: quoting, literals and the functions that differ between engines."""
 
@@ -228,9 +244,10 @@ class D:
                 f = f.replace(a, b)
             return f"STR_TO_DATE({s}, {self.lit(f)})"
         if k in ("postgresql", "redshift"):
-            if fmt:
-                return f"TO_DATE({s}, {self.lit(f)})"   # note: TO_DATE raises on garbage; values are regex-checked first below
-            return (f"CASE WHEN {s} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}' THEN CAST(SUBSTRING({s}, 1, 10) AS DATE) END")
+            # TO_DATE/CAST raise on bad input instead of returning NULL, so only matching values reach them
+            guard = f"TRIM({s}) ~ {self.lit(fmt_regex(fmt) if fmt else fmt_regex('%Y-%m-%d', full=False))}"
+            conv = f"TO_DATE(TRIM({s}), {self.lit(f)})" if fmt else f"CAST(SUBSTRING(TRIM({s}), 1, 10) AS DATE)"
+            return f"CASE WHEN {guard} THEN {conv} END"
         if fmt and fmt != "%Y-%m-%d":
             raise Unsupported("custom date formats in SQLite")
         return f"DATE({s})"
@@ -452,6 +469,7 @@ def c_trim(ctx, p):
     for c in _text_cols(ctx, p):
         e = f"TRIM({d.q(c)})"
         if p.get("collapse", True):
+            e = f"TRIM(REPLACE({d.q(c)}, {d.lit(chr(0xa0))}, ' '))"   # Python's \s includes NBSP; most SQL regex engines don't
             try:
                 e = d.regexp_replace(e, r"\s+", " ")
             except Unsupported:

@@ -6,35 +6,40 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core import drift, report, sources
+from core import drift, report, skins, sources
+from core.secure import encrypt_bytes
 from core.guides import GuideLibrary
 from core.llm import (INSTALL_HINT, LLMError, LocalLLM, MODELS_DIR, ask, dataset_context, distinct_values, list_models,
                       normalize_values, save_upload, suggest_plan)
-from core.profile import near_duplicate_labels, profile, quality_score
+from core.profile import health_check, near_duplicate_labels, profile, quality_score
 from core.recommend import ANALYSIS_TYPES, DOMAINS, recommend
 from core.sqlgen import DIALECT_KEYS, compile_recipe, dialect_key, pandas_types
 from core.steps import OPS, Step, StepError, load_recipe, new_step, recipe_json, run_pipeline
 
 APP_DIR = Path(__file__).resolve().parent
-WORK_DIR = APP_DIR / "workspace"
-INK, MUTED, ACCENT = "#18231E", "#5B6B63", "#2D6A5A"
 SEV_ICON = {"high": "🔴", "medium": "🟠", "low": "🔵", "info": "⚪"}
 
 st.set_page_config(page_title="DataClean Studio", page_icon="🧹", layout="wide")
-st.markdown("""<style>
-.block-container {padding-top: 1.6rem; max-width: 1500px;}
-h1 {letter-spacing: -0.02em;}
-.step-row {border-left: 3px solid #2D6A5A; padding: 2px 0 2px 10px; margin: 2px 0;}
-.step-off {border-left-color: #B8C4BD; color: #7A8A82;}
-.step-sel {background: #DCE8E1;}
-.muted {color: #5B6B63; font-size: 0.9rem;}
-</style>""", unsafe_allow_html=True)
+SKIN_FILE = APP_DIR / "workspace" / "skin.txt"
+if "skin" not in st.session_state:
+    try:
+        st.session_state.skin = SKIN_FILE.read_text().strip() if SKIN_FILE.exists() else skins.DEFAULT
+    except OSError:
+        st.session_state.skin = skins.DEFAULT
+if st.session_state.skin not in skins.SKINS:
+    st.session_state.skin = skins.DEFAULT
+if skins.apply(st, st.session_state.skin):
+    st.rerun()
+_SK = skins.SKINS[st.session_state.skin]
+INK, MUTED, ACCENT = _SK["text"], _SK["muted"], _SK["chart"]
+st.markdown(skins.css(st.session_state.skin), unsafe_allow_html=True)
 
 
 # ====================================================================== state
@@ -186,14 +191,81 @@ def param_form(op_key: str, df: pd.DataFrame, prefix: str, preset: dict | None =
 
 
 def bar_chart(data: pd.DataFrame, x: str, y: str, title: str, fmt: str = ",.0f", height: int | None = None):
-    h = height or max(120, 22 * len(data))
+    h = height or 30 * len(data) + 20
     chart = (alt.Chart(data, title=alt.TitleParams(title, anchor="start", color=INK, fontSize=14))
-             .mark_bar(color=ACCENT, cornerRadiusEnd=4, height=14)
-             .encode(x=alt.X(f"{x}:Q", title=None, axis=alt.Axis(grid=True, gridColor="#E1E8E4", labelColor=MUTED, format=fmt)),
+             .mark_bar(color=ACCENT, cornerRadiusEnd=4)
+             .encode(x=alt.X(f"{x}:Q", title=None, axis=alt.Axis(grid=True, gridColor=_SK["border"], labelColor=MUTED, format=fmt)),
                      y=alt.Y(f"{y}:N", sort="-x", title=None, axis=alt.Axis(labelColor=INK, labelLimit=220)),
                      tooltip=[alt.Tooltip(y, title=y), alt.Tooltip(x, title=x, format=fmt)])
              .properties(height=h).configure_view(stroke=None))
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(chart, width="stretch", height=h + 60)  # + title and axis
+
+
+def download(target, label, data, file_name, *args, **kw):
+    """Every download goes through here so 'Encrypt downloads' covers all of them (encryption at rest)."""
+    pw = S().get("enc_pw")
+    if pw:
+        raw = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        data = encrypt_bytes(raw, pw, S()["enc_salt"])
+        file_name, label, args, kw = f"{file_name}.enc", f"🔒 {label}", (), {**kw, "mime": "application/octet-stream"}
+    return target.download_button(label, data, file_name, *args, **kw)
+
+
+def health_of(name: str):
+    raw = S().datasets[name]["raw"]
+    key = (name, id(raw))
+    store = S().setdefault("health", {})
+    if key not in store:
+        store[key] = health_check(raw)
+    return store[key]
+
+
+def health_note(name: str) -> str:
+    h, _, _ = health_of(name)
+    return (f" · Health check: {h['missing_cells']:,} missing values ({h['disguised_missing']:,} disguised) in "
+            f"{h['columns_with_missing']} columns, outliers in {h['columns_with_outliers']} columns.")
+
+
+def health_panel(name: str):
+    h, miss, outl = health_of(name)
+    st.divider()
+    st.subheader(f"Health check · {name}")
+    st.caption("Runs automatically on every load, on the raw data. Missing values include disguised ones: blank text, "
+               "'N/A'-style tokens, codes like -999 and placeholder dates. Outliers use Tukey fences (1.5× / 3× IQR) "
+               "and a robust z-score (MAD > 3.5). Nothing is changed until you add a step.")
+    m = st.columns(4)
+    m[0].metric("Missing values", f"{h['missing_cells']:,}", help="Real empties plus disguised missing values")
+    m[1].metric("Disguised as values", f"{h['disguised_missing']:,}", help="Invisible to normal null checks")
+    m[2].metric("Columns with outliers", h["columns_with_outliers"])
+    m[3].metric("Extreme outliers (3× IQR)", f"{h['extreme_outliers']:,}")
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("**Missing values by column**")
+        if miss.empty:
+            st.success("No missing values found.")
+        else:
+            st.dataframe(miss, hide_index=True, column_config={
+                "missing_%": st.column_config.ProgressColumn("missing %", min_value=0, max_value=100, format="%.1f%%")})
+            fix_cols = miss.loc[(miss["null_tokens"] + miss["blank_text"]) > 0, "column"].tolist()
+            if fix_cols and st.button(f"Turn disguised nulls into real nulls ({len(fix_cols)} columns)", key=f"hc_null_{name}"):
+                add_step("standardize_nulls", {"columns": fix_cols}, note="Health check: disguised missing values")
+                flash("Added a step. Sentinel codes like -999 need your confirmation: see Profile & recommendations.")
+                st.rerun()
+    with right:
+        st.markdown("**Outliers by column**")
+        if outl.empty:
+            st.success("No outliers found.")
+        else:
+            st.dataframe(outl, hide_index=True, column_config={
+                "outliers_%": st.column_config.ProgressColumn("outliers %", min_value=0, max_value=100, format="%.1f%%")})
+            num_cols = outl.loc[~outl["stored_as_text"], "column"].tolist()
+            if num_cols and st.button(f"Flag outliers in a new column ({len(num_cols)} columns)", key=f"hc_out_{name}"):
+                add_step("handle_outliers", {"columns": num_cols, "method": "IQR", "k": 3.0, "action": "flag"},
+                         note="Health check: flag extreme values for review")
+                flash("Added an outlier flag step. Values are kept; decide error vs real before removing anything.")
+                st.rerun()
+            if outl["stored_as_text"].any():
+                st.caption("Columns marked *stored_as_text* hold numbers as text: convert them first (Profile tab).")
 
 
 def dataset_picker_needed() -> bool:
@@ -206,8 +278,16 @@ def dataset_picker_needed() -> bool:
 
 # ====================================================================== sidebar
 with st.sidebar:
-    st.markdown("## 🧹 DataClean Studio")
-    st.caption("Clean files, tables and warehouses with rules from your guides. Raw data is never changed.")
+    names = list(skins.SKINS)
+    pick = st.selectbox("Skin", names, index=names.index(S().skin), format_func=lambda n: f"{n} · {skins.SKINS[n]['blurb']}")
+    if pick != S().skin:
+        S().skin = pick
+        try:
+            SKIN_FILE.parent.mkdir(exist_ok=True)
+            SKIN_FILE.write_text(pick)
+        except OSError:
+            pass
+        st.rerun()
     if S().datasets:
         names = list(S().datasets)
         S().active = st.radio("Datasets", names, index=names.index(S().active) if S().active in names else 0)
@@ -240,6 +320,23 @@ with st.sidebar:
                                   index=cols.index(S().target) if S().target in cols else 0,
                                   help="Never imputed; missing labels are escalated.")
     st.caption(DOMAINS[S().domain]["note"])
+    st.divider()
+    st.markdown("**Data protection**")
+    enc = st.toggle("Encrypt downloads", value=bool(S().get("enc_pw")),
+                    help="Every file you download is encrypted with AES-256-GCM using your passphrase. "
+                         "Decrypt with: python -m core.secure decrypt <file.enc> <output>")
+    if enc:
+        pw1 = st.text_input("Passphrase (8+ characters)", type="password", key="pw1")
+        pw2 = st.text_input("Repeat passphrase", type="password", key="pw2")
+        if pw1 and pw1 == pw2 and len(pw1) >= 8:
+            if S().get("enc_pw") != pw1:
+                S()["enc_pw"], S()["enc_salt"] = pw1, os.urandom(16)
+            st.caption("🔒 Downloads are encrypted (.enc). The passphrase is kept in memory only and can't be recovered.")
+        else:
+            S()["enc_pw"] = None
+            st.caption("Enter a matching passphrase of at least 8 characters to turn encryption on.")
+    else:
+        S()["enc_pw"] = None
     if S().llm:
         st.success(f"AI model loaded: {S().llm.name}", icon="🧠")
 
@@ -248,6 +345,12 @@ if S().flash:
     getattr(st, kind)(msg)
     S().flash = None
 
+if S().datasets:
+    _r = result()
+    st.markdown(skins.hero(len(S().datasets[S().active]["raw"]), sum(x.enabled for x in steps_of()), len(_r.df),
+                           len(_r.quarantine), S().active), unsafe_allow_html=True)
+else:
+    st.markdown(skins.hero(None, 0, None, 0, None), unsafe_allow_html=True)
 tabs = st.tabs(["Load data", "Profile & recommendations", "Clean (Applied Steps)", "AI assistant",
                 "SQL database", "Compare & drift", "Export & report", "Guides"])
 
@@ -272,7 +375,7 @@ with tabs[0]:
                                             None if delim == "auto" else delim.replace("\\t", "\t"), int(header_row))
                     for nm, df in got.items():
                         add_dataset(nm, df, {"type": "file", "label": up.name, "file": up.name})
-                    flash(f"Loaded {', '.join(got)}")
+                    flash(f"Loaded {', '.join(got)}" + health_note(S().active))
                 except Exception as e:
                     st.error(f"{up.name}: {e}")
             st.rerun()
@@ -280,7 +383,7 @@ with tabs[0]:
             got = sources.read_file("messy_customers.csv", (APP_DIR / "samples" / "messy_customers.csv").read_bytes())
             for nm, df in got.items():
                 add_dataset(nm, df, {"type": "file", "label": "sample: messy_customers.csv"})
-            flash("Loaded the sample. A SQLite version is in samples/sample_warehouse.sqlite for the database flow.")
+            flash("Loaded the sample." + health_note(S().active))
             st.rerun()
 
     with right:
@@ -298,12 +401,11 @@ with tabs[0]:
                 sources.make_sample_db(APP_DIR / "samples" / "messy_customers.csv", sample_db)
             path = st.text_input("Database file path", value=str(APP_DIR / "samples" / "sample_warehouse.sqlite")
                                  if drv == "sqlite" else "")
-            dbfile = st.file_uploader("…or upload the database file", type=["sqlite", "sqlite3", "db", "duckdb"], key="dbup")
+            dbfile = st.file_uploader("…or upload a SQLite file (kept in memory only, never saved to disk)",
+                                      type=["sqlite", "sqlite3", "db"], key="dbup") if drv == "sqlite" else None
             if dbfile is not None:
-                WORK_DIR.mkdir(exist_ok=True)
-                path = str(WORK_DIR / Path(dbfile.name).name)
-                Path(path).write_bytes(dbfile.getvalue())
-            if path:
+                url = "upload"
+            elif path:
                 url = sources.build_url(dialect, path=path)
         elif mode == "Fields":
             c1, c2 = st.columns([3, 1])
@@ -315,8 +417,7 @@ with tabs[0]:
             pw = c2.text_input("Password", type="password", help="Used for this session only; never saved or logged.")
             extra = {}
             if drv.startswith("mssql"):
-                extra = {"driver": st.text_input("ODBC driver", value="ODBC Driver 18 for SQL Server"),
-                         "TrustServerCertificate": "yes"}
+                extra = {"driver": st.text_input("ODBC driver", value="ODBC Driver 18 for SQL Server")}
                 if st.checkbox("Windows authentication (Trusted_Connection)"):
                     extra["Trusted_Connection"] = "yes"
                     user = pw = ""
@@ -325,10 +426,30 @@ with tabs[0]:
             raw_url = st.text_input("SQLAlchemy URL", value=template, type="password",
                                     help="Hidden because URLs often contain passwords or tokens.")
             url = raw_url or None
+        require_tls, verify, ca_file = True, True, ""
+        if mode != "file" and drv not in ("snowflake", "bigquery", "databricks"):
+            c1, c2 = st.columns(2)
+            require_tls = c1.checkbox("Require encrypted connection (TLS)", value=True,
+                                      help="Data read from and written to the database is encrypted in transit. "
+                                           "The connection is refused if the server can't encrypt it.")
+            verify = c2.checkbox("Verify server certificate", value=True, disabled=not require_tls,
+                                 help="Untick only for servers with self-signed certificates. Traffic stays encrypted.")
+            ca_file = st.text_input("CA certificate file (optional)", placeholder=r"e.g. C:\certs\rds-global-bundle.pem",
+                                    help="For servers signed by a private CA, such as Amazon RDS or a company CA.",
+                                    disabled=not (require_tls and verify))
+            if not require_tls:
+                st.warning("Data will travel unencrypted. Use only on a network you fully trust.")
+        elif mode != "file":
+            st.caption("🔒 This service only accepts HTTPS (TLS) connections.")
         if st.button("Connect", type="primary", disabled=url is None):
             try:
-                eng = sources.connect(url)
-                label = f"{dialect} · {eng.url.render_as_string(hide_password=True)}"
+                if url == "upload":
+                    eng, transport = sources.sqlite_from_bytes(dbfile.getvalue()), "In memory: the uploaded file is not saved to disk"
+                    label = f"{dialect} · uploaded {dbfile.name} (in memory)"
+                else:
+                    eng, transport = sources.connect(url, require_tls, verify, ca_file.strip() or None)
+                    label = f"{dialect} · {eng.url.render_as_string(hide_password=True)}"
+                S().setdefault("transport", {})[label] = transport
                 S().engines[label] = eng
                 S()["active_engine"] = label
                 flash(f"Connected: {label}")
@@ -341,6 +462,8 @@ with tabs[0]:
             ek = st.selectbox("Connection", list(S().engines),
                               index=list(S().engines).index(S().get("active_engine")) if S().get("active_engine") in S().engines else 0)
             eng = S().engines[ek]
+            tr = S().get("transport", {}).get(ek, "")
+            (st.warning if tr.startswith("NOT") else st.caption)(("🔓 " if tr.startswith("NOT") else "🔒 ") + tr)
             try:
                 objs = sources.list_objects(eng)
             except Exception as e:
@@ -365,7 +488,8 @@ with tabs[0]:
                         nm = table.replace(" (view)", "")
                         add_dataset(nm, df, {"type": "db", "engine": ek, "schema": schema or None, "table": nm,
                                              "dialect": eng.dialect.name, "limit": limit, "label": f"{ek} → {schema}.{nm}"})
-                        flash(f"Loaded {len(df):,} rows from {nm}" + (" (row limit reached)" if limit and len(df) >= limit else ""))
+                        flash(f"Loaded {len(df):,} rows from {nm}" + (" (row limit reached)" if limit and len(df) >= limit else "")
+                              + health_note(S().active))
                         st.rerun()
                     except Exception as e:
                         st.error(sources._scrub(str(e)))
@@ -377,11 +501,14 @@ with tabs[0]:
                         df = sources.read_query(eng, q, limit or None)
                         add_dataset(qname, df, {"type": "query", "engine": ek, "sql": sources.validate_select(q),
                                                 "dialect": eng.dialect.name, "label": f"{ek} → query"})
-                        flash(f"Loaded {len(df):,} rows")
+                        flash(f"Loaded {len(df):,} rows" + health_note(S().active))
                         st.rerun()
                     except Exception as e:
                         st.error(sources._scrub(str(e)))
             st.caption("Tip: connect with a read-only database user. Write-back always creates new tables.")
+
+    if S().datasets:
+        health_panel(S().active)
 
 
 # ====================================================================== 2. profile
@@ -522,7 +649,7 @@ with tabs[2]:
             if sel is not None:
                 st.info(f"Previewing step {sel + 1}. New steps are inserted after it.")
             with st.expander("Recipe (save / load)"):
-                st.download_button("Download recipe.json", recipe_json(steps, name, S().datasets[name]["source"]),
+                download(st, "Download recipe.json", recipe_json(steps, name, S().datasets[name]["source"]),
                                    f"{name}_recipe.json", "application/json", width="stretch")
                 rf = st.file_uploader("Load a recipe", type=["json"], key=f"recipe{name}")
                 if rf is not None and st.button("Replace steps with this recipe"):
@@ -772,7 +899,7 @@ with tabs[4]:
             sql_text = ";\n\n".join(materialize(x) for x in plan.statements) + ";"
             st.code(sql_text, language="sql")
             c1, c2, c3 = st.columns(3)
-            c1.download_button("Download .sql", sql_text, f"{t_table}.sql", width="stretch")
+            download(c1, "Download .sql", sql_text, f"{t_table}.sql", width="stretch")
             if is_db and src.get("engine") in S().engines:
                 eng = S().engines[src["engine"]]
                 if c2.button("Preview result in database (200 rows)", width="stretch"):
@@ -868,7 +995,7 @@ with tabs[6]:
         st.caption("The guides' output contract: clean dataset, cleaning log, quality report before/after, open "
                    "questions, and a recipe that reproduces everything from raw.")
         c = st.columns(4)
-        c[0].download_button("Clean data (CSV)", full.df.to_csv(index=False).encode("utf-8-sig"), f"{name}_clean.csv",
+        download(c[0], "Clean data (CSV)", full.df.to_csv(index=False).encode("utf-8-sig"), f"{name}_clean.csv",
                              width="stretch", type="primary")
         if c[1].button("Build Excel workbook", width="stretch"):
             data, notes = report.excel_bytes(full.df, full.log, full.quarantine, bp, ap, recipe)
@@ -876,21 +1003,21 @@ with tabs[6]:
             for n in notes:
                 st.warning(n)
         if S().get("xlsx"):
-            c[1].download_button("Download .xlsx", S()["xlsx"], f"{name}_clean.xlsx", width="stretch")
+            download(c[1], "Download .xlsx", S()["xlsx"], f"{name}_clean.xlsx", width="stretch")
         try:
             pq = io.BytesIO()
             full.df.to_parquet(pq, index=False)
-            c[2].download_button("Clean data (Parquet)", pq.getvalue(), f"{name}_clean.parquet", width="stretch")
+            download(c[2], "Clean data (Parquet)", pq.getvalue(), f"{name}_clean.parquet", width="stretch")
         except Exception as e:
             c[2].caption(f"Parquet unavailable: {e}")
-        c[3].download_button("Clean data (JSON)", full.df.to_json(orient="records", date_format="iso", force_ascii=False),
+        download(c[3], "Clean data (JSON)", full.df.to_json(orient="records", date_format="iso", force_ascii=False),
                              f"{name}_clean.json", width="stretch")
         c = st.columns(4)
-        c[0].download_button("Quarantine (CSV)", full.quarantine.to_csv(index=False).encode("utf-8-sig"),
+        download(c[0], "Quarantine (CSV)", full.quarantine.to_csv(index=False).encode("utf-8-sig"),
                              f"{name}_quarantine.csv", width="stretch", disabled=full.quarantine.empty)
-        c[1].download_button("Cleaning log (.md)", md, f"{name}_cleaning_log.md", width="stretch")
-        c[2].download_button("Recipe (.json)", recipe, f"{name}_recipe.json", width="stretch")
-        c[3].download_button("Profile before/after (CSV)",
+        download(c[1], "Cleaning log (.md)", md, f"{name}_cleaning_log.md", width="stretch")
+        download(c[2], "Recipe (.json)", recipe, f"{name}_recipe.json", width="stretch")
+        download(c[3], "Profile before/after (CSV)",
                              pd.concat([bp.assign(stage="before"), ap.assign(stage="after")]).to_csv(index=False),
                              f"{name}_profile.csv", width="stretch")
         st.markdown("**Reproduce from raw** (command line, same machine or a server):")

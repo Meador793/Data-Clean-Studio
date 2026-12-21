@@ -3,19 +3,19 @@
 > **For AI assistants starting a new chat:** read this file first, then `README.md`. Follow the **Rules for changes** section.
 > **For the owner:** update *Current status* at the end of every coding session (or ask the AI to do it).
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-21 (afternoon)_
 
 ## What this is
 A local data-cleaning app, similar to Power Query. It cleans files and SQL database/warehouse tables, recommends fixes based on the 10 role guides in `guides/`, and can use local GGUF models through llama.cpp. Raw data is never modified. Steps are reversible. Bad rows are quarantined, never dropped.
 
 ## Tech stack
-- **Language:** Python 3.10+ (installers ship Python 3.12 via `uv`)
+- **Language:** Python 3.11+ (installers ship Python 3.12 via `uv`)
 - **UI:** Streamlit (`app.py`), Altair charts
 - **Data:** pandas 2.x/3.x, pyarrow, openpyxl, rapidfuzz, scipy
 - **Databases:** SQLAlchemy 2.x. Drivers are optional (`requirements-db.txt`). The SQL compiler targets PostgreSQL, Redshift, MySQL, SQL Server, Snowflake, BigQuery, Databricks, DuckDB, SQLite and Oracle.
 - **Local AI:** llama-cpp-python (optional, `requirements-ai.txt`), GGUF models in `models/`
 - **Tests:** pytest, plus Streamlit `AppTest` for end-to-end UI flows
-- **CI/CD:** GitHub Actions. `tests.yml` runs on Windows, macOS and Linux. `release.yml` builds the installers and publishes a Release.
+- **CI/CD:** GitHub Actions. `tests.yml` runs on Windows, macOS and Linux. `release.yml` builds the installers when run by hand. They are sold through the website, never published automatically.
 
 ## Folder structure
 | Path | What lives there |
@@ -27,6 +27,8 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 | `core/sources.py` | File readers, DB connect/list/read, safe write-back, read-only query guard |
 | `core/sqlgen.py` | Compiles the steps into dialect SQL (`COMPILERS`, the `D` dialect helper) |
 | `core/llm.py` | GGUF loading, the AI normalizer, plan suggestions and chat |
+| `core/secure.py` | Encryption: TLS for databases, verifying the session is encrypted, a localhost HTTPS certificate, AES-256-GCM for downloads |
+| `core/skins.py` | Skins (Streamlit theme + CSS) and the pipeline header strip |
 | `core/drift.py`, `core/report.py`, `core/guides.py` | Drift (PSI/KS), Excel and Markdown reports, guide search |
 | `run_recipe.py` | Command-line re-run of a saved recipe |
 | `guides/` | The 10 data-cleaning guides (content, not code) |
@@ -52,6 +54,8 @@ python installers/build.py    # build the installer zips into dist/
    - In-database SQL produces the same result as the in-app pandas result.
    - Rows are quarantined, never silently dropped.
    - AI output is constrained and reviewed before it is applied.
+   - Database connections require TLS by default and refuse unencrypted sessions.
+   - Downloads can be encrypted; uploaded database files never touch disk.
 3. **Adding an operation:** add an `@op` in `core/steps.py`. If it has a SQL equivalent, add `c_<key>` in `core/sqlgen.py` and set `sql="<key>"`. Add a test.
 4. **Adding a recommendation:** add it in `core/recommend.py` and cite the guide file it comes from.
 5. **New features need a test.** Use `tests/test_core.py` for logic and `tests/test_app.py` for UI flows.
@@ -67,11 +71,14 @@ python installers/build.py    # build the installer zips into dist/
 - AI normalizer, AI plan and AI chat (tested with a stub model)
 - Drift, exports (CSV/XLSX/Parquet/JSON/log/recipe), guide search
 - Installers: Windows setup.exe, Windows portable zip, macOS Apple Silicon and Intel zips (built by CI)
-- 20 automated tests in CI on 3 operating systems
+- Health check on load: missing values (including disguised ones) and outliers
+- Encryption in transit (DB TLS enforced and verified, HTTPS for the app) and at rest (encrypted downloads, in-memory uploads)
+- 5 skins, plus a pipeline header strip
+- 31 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
 
 **Not yet verified:**
 - A real GGUF model run
-- The generated SQL against live Postgres, SQL Server, Snowflake, BigQuery, Databricks, Redshift, MySQL or Oracle
+- The generated SQL against live SQL Server, Snowflake, BigQuery, Databricks, Redshift, MySQL or Oracle
 - The installers on real Windows and macOS hardware
 
 **Ideas for next:**

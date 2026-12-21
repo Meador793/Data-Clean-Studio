@@ -179,3 +179,58 @@ def near_duplicate_labels(s: pd.Series, threshold: int = 88, max_unique: int = 4
             used.update(grp)
             groups.append(grp)
     return groups
+
+
+def health_check(df: pd.DataFrame) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+    """Missing values (real + disguised) and outliers, run automatically when data is loaded.
+
+    Missing: real nulls, blank text, null tokens ('N/A', '#N/A', '-'...), numeric sentinels (-999...), placeholder dates.
+    Outliers: per numeric column (including numbers stored as text), Tukey fences 1.5x / 3x IQR and robust z (MAD) > 3.5.
+    """
+    d = df.sample(PROFILE_SAMPLE, random_state=0) if len(df) > PROFILE_SAMPLE else df
+    n = max(len(d), 1)
+    miss, outl = [], []
+    for c in d.columns:
+        s = d[c]
+        nulls = int(s.isna().sum())
+        blank = tokens = 0
+        if is_text(s):
+            low = _text(s).str.strip().str.lower()
+            blank = int((low == "").sum())
+            tokens = int(low.isin(set(NA_TOKENS) - {""}).sum())
+        sentinels = sum(cnt for _, cnt in numeric_sentinels(s)) + sum(cnt for _, cnt in date_sentinels(s))
+        total = nulls + blank + tokens + sentinels
+        if total:
+            miss.append({"column": c, "missing_%": round(100 * total / n, 2), "empty": nulls, "blank_text": blank,
+                         "null_tokens": tokens, "sentinels": sentinels})
+        nums = s if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s) else None
+        if nums is None and is_text(s):
+            parsed = parse_number_text(s)
+            if parsed.notna().sum() >= 0.9 * max(s.notna().sum() - tokens - blank, 1) and parsed.notna().sum() >= 10:
+                nums = parsed
+        if nums is None:
+            continue
+        v = nums.dropna().astype(float)
+        if len(v) < 10 or v.nunique() < 5:
+            continue
+        q1, q3 = v.quantile([.25, .75])
+        iqr = q3 - q1
+        med = v.median()
+        mad = (v - med).abs().median() * 1.4826
+        mild = int(((v < q1 - 1.5 * iqr) | (v > q3 + 1.5 * iqr)).sum()) if iqr else 0
+        extreme = ((v < q1 - 3 * iqr) | (v > q3 + 3 * iqr)) if iqr else pd.Series(False, index=v.index)
+        robust = int(((v - med).abs() / mad > 3.5).sum()) if mad else 0
+        if mild or robust:
+            ex = v[extreme].sort_values(key=lambda x: (x - med).abs(), ascending=False).head(3)
+            outl.append({"column": c, "outliers_%": round(100 * max(mild, robust) / len(v), 2), "beyond_1.5_IQR": mild,
+                         "beyond_3_IQR": int(extreme.sum()), "robust_z_gt_3.5": robust,
+                         "normal_range": f"{q1 - 1.5 * iqr:,.4g} to {q3 + 1.5 * iqr:,.4g}",
+                         "most_extreme": ", ".join(f"{x:,.4g}" for x in ex), "stored_as_text": not pd.api.types.is_numeric_dtype(s)})
+    m = pd.DataFrame(miss, columns=["column", "missing_%", "empty", "blank_text", "null_tokens", "sentinels"])
+    o = pd.DataFrame(outl, columns=["column", "outliers_%", "beyond_1.5_IQR", "beyond_3_IQR", "robust_z_gt_3.5",
+                                    "normal_range", "most_extreme", "stored_as_text"])
+    summary = {"rows_checked": len(d), "missing_cells": int(m[["empty", "blank_text", "null_tokens", "sentinels"]].sum().sum()),
+               "disguised_missing": int(m[["blank_text", "null_tokens", "sentinels"]].sum().sum()),
+               "columns_with_missing": len(m), "columns_with_outliers": len(o),
+               "extreme_outliers": int(o["beyond_3_IQR"].sum()) if len(o) else 0}
+    return summary, m.sort_values("missing_%", ascending=False), o.sort_values("outliers_%", ascending=False)

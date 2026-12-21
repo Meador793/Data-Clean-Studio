@@ -8,7 +8,7 @@ Raw data is never modified. Every change is a reversible step in an **Applied St
 
 ## Download and install
 
-Get the latest installers from **[Releases](https://github.com/Meador793/Data-Clean-Studio/releases/latest)**. You don't need Python: the first start downloads it into the app folder (a few minutes, needs internet).
+Get the installers from the **DataClean Studio website** (one-time purchase). You don't need Python: the first start downloads it into the app folder (a few minutes, needs internet).
 
 | Your computer | Download | Then |
 |---|---|---|
@@ -47,7 +47,7 @@ Each package also has **Install AI support** (local GGUF models) and **Install d
 
 | Tab | What you do there |
 |---|---|
-| **Load data** | Load CSV/TSV/TXT, Excel (every sheet), JSON/JSONL, Parquet or Feather files. Or connect to PostgreSQL, MySQL/MariaDB, SQL Server/Azure SQL/Fabric, Oracle, Redshift, Snowflake, BigQuery, Databricks, DuckDB or SQLite, then browse schemas, load a table or view (with a row limit), or run a read-only SELECT. |
+| **Load data** | A **health check runs automatically on every load**: missing values (including disguised ones like 'N/A', -999 and 1900-01-01) and outliers (Tukey fences and robust z-score) per column, with one-click fixes. Load CSV/TSV/TXT, Excel (every sheet), JSON/JSONL, Parquet or Feather files. Or connect to PostgreSQL, MySQL/MariaDB, SQL Server/Azure SQL/Fabric, Oracle, Redshift, Snowflake, BigQuery, Databricks, DuckDB or SQLite, then browse schemas, load a table or view (with a row limit), or run a read-only SELECT. |
 | **Profile & recommendations** | See a quality score, column roles, missing values and distributions. Recommendations come from the guides, with *why it's messy*, the guide file each rule comes from, and a ready-made step. **Apply safe fixes** adds only fixes that don't remove, impute or merge values: headers, whitespace, invisible characters, encoding, null tokens and blank rows. |
 | **Clean (Applied Steps)** | The Power Query editor: 45 operations in groups (Columns, Text, Types, Missing values, Rows, Outliers, Mapping, Reshape, Dates, Privacy). You can preview at any step, insert after it, turn steps on or off, reorder, delete or undo. The pane also shows column quality and quarantined rows. You can save or load a recipe. |
 | **AI assistant** | Load any GGUF model. **Normalize categories** maps distinct values with confidence routing (≥0.9 auto, 0.6–0.9 review, below 0.6 left raw). Outputs are limited to your canonical list, and fuzzy grouping works without AI. **Suggest a cleaning plan** proposes steps that you approve one by one. **Ask about this data** answers questions using the guides and the profile. Columns that look like PII are excluded unless you allow them. |
@@ -73,6 +73,33 @@ The guides' operating rules are built in:
 - Escalation items are marked **needs a human**.
 
 ---
+
+## Encryption and data protection
+
+**In transit**
+- **Databases:** TLS is required by default for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and Redshift, and the server certificate is verified. After connecting, the app asks the database whether the session is really encrypted, and disconnects if not. The Load tab shows the result, e.g. `🔒 Encrypted (TLS): TLSv1.3 TLS_AES_256_GCM_SHA384`.
+  - URLs that turn TLS off (`sslmode=disable`, `Encrypt=no`, `insecure_mode=true` …) are refused.
+  - For a private CA such as Amazon RDS, give the CA file. For a self-signed server, untick *Verify server certificate*; traffic stays encrypted.
+  - Snowflake, BigQuery and Databricks are HTTPS-only.
+- **Browser ↔ app:** the launchers serve the app over **HTTPS** with a certificate generated on your computer, and the app listens on `localhost` only. Your browser will warn once that the certificate is self-signed: choose *Advanced → Continue to localhost*.
+
+**At rest**
+- **Encrypt downloads** (sidebar): every exported file is encrypted with AES-256-GCM, using a key derived from your passphrase with scrypt. The passphrase is kept in memory only. To decrypt: `python -m core.secure decrypt file.csv.enc file.csv`.
+- **Uploaded database files** are opened in memory and never written to disk.
+- Datasets, steps and AI chats live in memory for the session. Nothing is cached to disk.
+- Data you write back to a database is protected by that database's own encryption at rest (e.g. TDE).
+
+## Skins
+
+Pick a skin in the sidebar. It restyles everything, including grids and charts, and is remembered:
+
+| Skin | Look |
+|---|---|
+| **Verdigris** (default) | Cool grey-green |
+| **Blueprint** | Navy drafting grid |
+| **Ledger** | Ruled accounting paper, red ink |
+| **Terminal** | Amber phosphor, monospace |
+| **High contrast** | Maximum legibility |
 
 ## Cleaning SQL databases safely
 
@@ -113,8 +140,9 @@ pip install -r requirements.txt pytest
 python -m pytest -q
 ```
 
-There are 20 tests:
+There are 31 tests, plus a real PostgreSQL run in CI:
 - **Engine** (`tests/test_core.py`): each cleaning operation, quarantine, the 1% row-loss warning, recipes, domain-specific recommendations, the read-only query guard, the "never overwrite the source" guard, SQL results matching pandas on SQLite, the AI output constraints, drift and guide search.
+- **Security** (`tests/test_security.py`): encryption round-trip and tamper detection, TLS settings per driver, insecure URLs refused, in-memory uploads, the HTTPS certificate, and in-database cleaning on real PostgreSQL matching the app.
 - **App flows** (`tests/test_app.py`): load data, apply fixes, export Excel; then connect to a database, run SQL in it, and write back.
 
 GitHub Actions runs them on Windows, macOS and Linux for every push. Installers are only published when the tests pass. If you work with an AI assistant: run the tests after every change and paste any failure back into the chat. See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
@@ -136,6 +164,8 @@ core/sources.py        file readers, database connections, safe write-back
 core/sqlgen.py         recipe → SQL compiler for 10 dialects
 core/llm.py            llama.cpp loader, AI normalizer and planner
 core/drift.py          PSI / KS / schema drift
+core/secure.py         TLS for databases, HTTPS certificate, AES-256-GCM encryption of downloads
+core/skins.py          app skins
 core/report.py         cleaning log, Excel workbook
 guides/                the 10 role guides (searchable in the app)
 samples/               messy CSV + SQLite warehouse for trying things out
