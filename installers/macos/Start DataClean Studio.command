@@ -23,7 +23,8 @@ if ! cmp -s requirements.txt .venv/.deps-ok; then
 fi
 # Streamlit otherwise stops at an "Email:" prompt on its very first run
 [ -f ~/.streamlit/credentials.toml ] || { mkdir -p ~/.streamlit && printf '[general]\nemail = ""\n' > ~/.streamlit/credentials.toml; }
-.venv/bin/python -m core.secure cert workspace/tls >/dev/null || fail
-echo "Your browser may warn about a self-signed certificate: click Show Details / Advanced, then visit localhost. The connection is encrypted."
-echo "Starting DataClean Studio. Your browser will open. Keep this window open while you use the app."
-exec .venv/bin/python -m streamlit run app.py --server.sslCertFile workspace/tls/localhost.crt --server.sslKeyFile workspace/tls/localhost.key
+echo "Starting DataClean Studio in its own window. You can close this Terminal window."
+nohup .venv/bin/python desktop.py >/dev/null 2>&1 &
+disown
+osascript -e 'tell application "Terminal" to close (every window whose name contains "Start DataClean Studio")' >/dev/null 2>&1 &
+exit 0

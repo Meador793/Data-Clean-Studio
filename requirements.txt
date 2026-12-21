@@ -10,3 +10,4 @@ scipy>=1.11
 altair>=5
 cryptography>=42      # TLS certificate + AES-256-GCM encryption of downloads
 certifi
+pywebview>=5          # native app window (Edge WebView2 on Windows, WebKit on macOS)

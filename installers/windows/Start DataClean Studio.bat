@@ -23,11 +23,10 @@ if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
   mkdir "%USERPROFILE%\.streamlit" 2>nul
   (echo [general]& echo email = "") > "%USERPROFILE%\.streamlit\credentials.toml"
 )
-".venv\Scripts\python.exe" -m core.secure cert workspace\tls >nul || goto :fail
-echo Your browser may warn about a self-signed certificate: click Advanced, then Continue to localhost. The connection is encrypted.
-echo Starting DataClean Studio. Your browser will open. Keep this window open while you use the app.
-".venv\Scripts\python.exe" -m streamlit run app.py --server.sslCertFile workspace\tls\localhost.crt --server.sslKeyFile workspace\tls\localhost.key
-goto :eof
+echo Starting DataClean Studio...
+rem pythonw: the app opens in its own window and this console closes
+start "" ".venv\Scripts\pythonw.exe" desktop.py || goto :fail
+exit /b 0
 
 :fail
 echo.

@@ -19,9 +19,9 @@ Free. Download from the **[website](https://meador793.github.io/Data-Clean-Studi
 
 Not sure which Mac you have? Apple menu → *About This Mac*. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.
 
-Each package also has **Install AI support** (local GGUF models) and **Install database drivers** launchers. Run them after the first start if you need those features.
+It opens in **its own app window**, like any desktop program, not in your browser. Each package also has **Install AI support** (local GGUF models) and **Install database drivers** launchers. Run them after the first start if you need those features.
 
-**From source (developers):** `pip install -r requirements.txt` and then `streamlit run app.py`. Or use `run_windows.bat` / `./run_mac_linux.sh`.
+**From source (developers):** `pip install -r requirements.txt` and then `python desktop.py` (app window), or `streamlit run app.py` (browser). Or use `run_windows.bat` / `./run_mac_linux.sh`.
 
 ## Screenshots
 
@@ -81,7 +81,7 @@ The guides' operating rules are built in:
   - URLs that turn TLS off (`sslmode=disable`, `Encrypt=no`, `insecure_mode=true` …) are refused.
   - For a private CA such as Amazon RDS, give the CA file. For a self-signed server, untick *Verify server certificate*; traffic stays encrypted.
   - Snowflake, BigQuery and Databricks are HTTPS-only.
-- **Browser ↔ app:** the launchers serve the app over **HTTPS** with a certificate generated on your computer, and the app listens on `localhost` only. Your browser will warn once that the certificate is self-signed: choose *Advanced → Continue to localhost*.
+- **App window ↔ app engine:** DataClean Studio runs as desktop software in its own window (Edge WebView2 on Windows, WebKit on macOS). The window talks to the app's engine over **HTTPS** on this computer only (`localhost`), using a certificate generated on your machine that only the app window trusts. There's no browser and no certificate warning. When you close the window, the engine stops. (`python desktop.py`; without a GUI toolkit it falls back to your browser.)
 
 **At rest**
 - **Encrypt downloads** (sidebar): every exported file is encrypted with AES-256-GCM, using a key derived from your passphrase with scrypt. The passphrase is kept in memory only. To decrypt: `python -m core.secure decrypt file.csv.enc file.csv`.
@@ -140,7 +140,7 @@ pip install -r requirements.txt pytest
 python -m pytest -q
 ```
 
-There are 31 tests, plus a real PostgreSQL run in CI:
+There are 34 tests, plus a real PostgreSQL run in CI:
 - **Engine** (`tests/test_core.py`): each cleaning operation, quarantine, the 1% row-loss warning, recipes, domain-specific recommendations, the read-only query guard, the "never overwrite the source" guard, SQL results matching pandas on SQLite, the AI output constraints, drift and guide search.
 - **Security** (`tests/test_security.py`): encryption round-trip and tamper detection, TLS settings per driver, insecure URLs refused, in-memory uploads, the HTTPS certificate, and in-database cleaning on real PostgreSQL matching the app.
 - **App flows** (`tests/test_app.py`): load data, apply fixes, export Excel; then connect to a database, run SQL in it, and write back.

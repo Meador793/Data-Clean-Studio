@@ -20,6 +20,7 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 ## Folder structure
 | Path | What lives there |
 |---|---|
+| `desktop.py` | Desktop launcher: starts the engine (HTTPS, localhost only) and opens a native window (pywebview), stopping the engine when the window closes |
 | `app.py` | All UI. The tabs are Load, Profile, Clean (Applied Steps), AI, SQL, Compare, Export and Guides. |
 | `core/steps.py` | The 45 cleaning operations (`@op` registry) and `run_pipeline`. This is the heart of the app. |
 | `core/profile.py` | Column profiling and the sentinel, fuzzy-label and PII detectors |
@@ -75,7 +76,8 @@ python installers/build.py    # build the installer zips into dist/
 - Health check on load: missing values (including disguised ones) and outliers
 - Encryption in transit (DB TLS enforced and verified, HTTPS for the app) and at rest (encrypted downloads, in-memory uploads)
 - 5 skins, plus a pipeline header strip
-- 31 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
+- Runs as desktop software in its own window (no browser, no certificate warning)
+- 34 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
 
 **Not yet verified:**
 - A real GGUF model run

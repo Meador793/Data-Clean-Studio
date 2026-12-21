@@ -110,7 +110,7 @@
   <div class="cols">
     <div>
       <h3>Encrypted in transit</h3>
-      <p>Database connections require TLS and verify the server. The app checks the session really is encrypted, and disconnects if it isn't. The app itself runs over HTTPS on your computer only.</p>
+      <p>Database connections require TLS and verify the server. The app checks the session really is encrypted, and disconnects if it isn't. The app runs in its own window and talks to its engine over HTTPS, on your computer only.</p>
     </div>
     <div>
       <h3>Encrypted at rest</h3>
@@ -133,7 +133,7 @@
       <a class="btn primary big" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-macos-intel.zip">Mac · Intel <small>.zip</small></a>
       <a class="btn big ghost" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-windows-portable.zip">Windows portable, no install <small>.zip</small></a>
     </div>
-    <p class="fine">Windows 10/11 (64-bit) or macOS 11+. The first start downloads Python and packages (a few minutes, needs internet).
+    <p class="fine">Runs as a desktop app in its own window. Windows 10/11 (64-bit) or macOS 11+. The first start downloads Python and packages (a few minutes, needs internet).
       <a href="https://github.com/Meador793/Data-Clean-Studio/releases">All releases</a> · <a href="https://github.com/Meador793/Data-Clean-Studio">Source code</a></p>
   </div>
 </section>
@@ -141,7 +141,7 @@
 <section id="faq" class="band" aria-labelledby="faq-title">
   <h2 id="faq-title">Questions</h2>
   <details><summary>What do I need to run it?</summary><p>Windows 10 or 11 (64-bit), or macOS 11 or newer. The first start downloads Python and the app's packages (a few minutes, needs internet). After that it works offline.</p></details>
-  <details><summary>Windows or my Mac warns about the app. Is that normal?</summary><p>Yes. The app isn't code-signed yet. On Windows choose <em>More info → Run anyway</em>. On a Mac, right-click <em>Start DataClean Studio.command</em> and choose <em>Open</em> the first time. Your browser may also warn about the local HTTPS certificate: choose <em>Advanced → Continue to localhost</em>.</p></details>
+  <details><summary>Windows or my Mac warns about the app. Is that normal?</summary><p>Yes. The app isn't code-signed yet. On Windows choose <em>More info → Run anyway</em>. On a Mac, right-click <em>Start DataClean Studio.command</em> and choose <em>Open</em> the first time.</p></details>
   <details><summary>Which Mac download do I need?</summary><p>Apple menu → About This Mac. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.</p></details>
   <details><summary>Does it need the AI model?</summary><p>No. All cleaning, recommendations and database features work without it. The AI is optional and runs any GGUF model you add.</p></details>
   <details><summary>Is it really free?</summary><p>Yes. No price, no account, no telemetry. The source code is on GitHub.</p></details>

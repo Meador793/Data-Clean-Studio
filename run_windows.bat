@@ -16,7 +16,5 @@ if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
   mkdir "%USERPROFILE%\.streamlit" 2>nul
   (echo [general]& echo email = "") > "%USERPROFILE%\.streamlit\credentials.toml"
 )
-python -m core.secure cert workspace\tls >nul || (pause & exit /b 1)
-echo Your browser may warn about a self-signed certificate: click Advanced, then Continue to localhost. The connection is encrypted.
-streamlit run app.py --server.sslCertFile workspace\tls\localhost.crt --server.sslKeyFile workspace\tls\localhost.key
+python desktop.py
 pause
