@@ -1,9 +1,12 @@
 name: Build installers
 
-# Builds the installers (Windows setup.exe + portable zip, macOS Apple Silicon + Intel zips) into a GitHub Release.
-# Manual only (Actions tab -> Build installers -> Run workflow): installers are sold through the website,
-# so they must never be published automatically. Keep this repository private.
+# Every change to the app on main publishes a new public Release with:
+#   Windows installer (.exe), Windows portable zip, macOS Apple Silicon zip, macOS Intel zip.
+# Asset names carry no version, so .../releases/latest/download/<name> always points at the newest build.
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "site/**", ".github/workflows/tests.yml", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

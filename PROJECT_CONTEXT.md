@@ -15,7 +15,7 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 - **Databases:** SQLAlchemy 2.x. Drivers are optional (`requirements-db.txt`). The SQL compiler targets PostgreSQL, Redshift, MySQL, SQL Server, Snowflake, BigQuery, Databricks, DuckDB, SQLite and Oracle.
 - **Local AI:** llama-cpp-python (optional, `requirements-ai.txt`), GGUF models in `models/`
 - **Tests:** pytest, plus Streamlit `AppTest` for end-to-end UI flows
-- **CI/CD:** GitHub Actions. `tests.yml` runs on Windows, macOS and Linux. `release.yml` builds the installers when run by hand. They are sold through the website, never published automatically.
+- **CI/CD:** GitHub Actions. `tests.yml` runs on Windows, macOS and Linux. `release.yml` publishes a free public Release on every app change (stable asset names). `pages.yml` publishes `site/` to GitHub Pages.
 
 ## Folder structure
 | Path | What lives there |
@@ -36,6 +36,7 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 | `tests/` | `test_core.py` (engine, SQL equivalence, security guards, AI routing), `test_app.py` (UI flows) |
 | `samples/` | `messy_customers.csv`. The demo SQLite DB is generated from it at runtime. |
 | `docs/` | Screenshots and the original setup notes |
+| `site/` | The public website (GitHub Pages): 3D hero (Three.js, vendored), free download links |
 
 ## How to run and test
 ```bash

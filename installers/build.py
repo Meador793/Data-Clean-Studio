@@ -3,10 +3,10 @@
     python installers/build.py [--version 0.1.7]
 
 Produces:
-  DataCleanStudio-<v>-windows-portable.zip     unzip anywhere, run "Start DataClean Studio.bat"
-  DataCleanStudio-<v>-macos-apple-silicon.zip  M1/M2/M3/M4 Macs
-  DataCleanStudio-<v>-macos-intel.zip          Intel Macs
-  DataCleanStudio-<v>-windows-setup.exe        Windows installer (needs NSIS's makensis: apt install nsis / choco install nsis)
+  DataCleanStudio-windows-portable.zip     unzip anywhere, run "Start DataClean Studio.bat"
+  DataCleanStudio-macos-apple-silicon.zip  M1/M2/M3/M4 Macs
+  DataCleanStudio-macos-intel.zip          Intel Macs
+  DataCleanStudio-windows-setup.exe        Windows installer (needs NSIS's makensis: apt install nsis / choco install nsis)
 
 Each package bundles the uv binary for its platform (from PyPI), so users need no Python:
 the first launch downloads Python 3.12 and the packages into the app folder.
@@ -94,7 +94,7 @@ def main():
         if a.only and target != a.only:
             continue
         folder = stage(target, cfg)
-        z = DIST / f"DataCleanStudio-{a.version}-{cfg['zip']}.zip"
+        z = DIST / f"DataCleanStudio-{cfg['zip']}.zip"   # stable names: the website links to releases/latest/download/
         make_zip(folder, z)
         print(f"{z.name}: {z.stat().st_size / 1e6:.1f} MB")
         if target == "windows":
@@ -106,7 +106,7 @@ def build_setup(folder: Path, version: str):
     if not makensis:
         print("makensis not found: skipping windows-setup.exe (install NSIS to build it)")
         return
-    exe = DIST / f"DataCleanStudio-{version}-windows-setup.exe"
+    exe = DIST / "DataCleanStudio-windows-setup.exe"
     subprocess.run([makensis, "-V2", f"-DVERSION={version}", f"-DSTAGE={folder}", f"-DOUTFILE={exe}",
                     str(ROOT / "installers" / "windows" / "DataCleanStudio.nsi")], check=True)
     print(f"{exe.name}: {exe.stat().st_size / 1e6:.1f} MB")

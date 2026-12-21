@@ -8,14 +8,14 @@ Raw data is never modified. Every change is a reversible step in an **Applied St
 
 ## Download and install
 
-Get the installers from the **DataClean Studio website** (one-time purchase). You don't need Python: the first start downloads it into the app folder (a few minutes, needs internet).
+Free. Download from the **[website](https://meador793.github.io/Data-Clean-Studio/)** or the **[latest release](https://github.com/Meador793/Data-Clean-Studio/releases/latest)**. You don't need Python: the first start downloads it into the app folder (a few minutes, needs internet).
 
 | Your computer | Download | Then |
 |---|---|---|
-| **Windows** | `DataCleanStudio-…-windows-setup.exe` | Run it. No admin rights needed. If SmartScreen warns, click *More info → Run anyway*. Start it from the Start menu or the desktop. |
-| Windows (no install) | `DataCleanStudio-…-windows-portable.zip` | Unzip anywhere and double-click **Start DataClean Studio.bat**. |
-| **Mac with M1/M2/M3/M4** | `DataCleanStudio-…-macos-apple-silicon.zip` | Unzip, then **right-click → Open** on **Start DataClean Studio.command** (first time only; the app isn't notarized). |
-| **Intel Mac** | `DataCleanStudio-…-macos-intel.zip` | Same as above. |
+| **Windows** | [DataCleanStudio-windows-setup.exe](https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-windows-setup.exe) | Run it. No admin rights needed. If SmartScreen warns, click *More info → Run anyway*. Start it from the Start menu or the desktop. |
+| Windows (no install) | [DataCleanStudio-windows-portable.zip](https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-windows-portable.zip) | Unzip anywhere and double-click **Start DataClean Studio.bat**. |
+| **Mac with M1/M2/M3/M4** | [DataCleanStudio-macos-apple-silicon.zip](https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-macos-apple-silicon.zip) | Unzip, then **right-click → Open** on **Start DataClean Studio.command** (first time only; the app isn't notarized). |
+| **Intel Mac** | [DataCleanStudio-macos-intel.zip](https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-macos-intel.zip) | Same as above. |
 
 Not sure which Mac you have? Apple menu → *About This Mac*. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.
 

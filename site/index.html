@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataClean Studio — messy data in, clean data out</title>
+<meta name="description" content="A free local workbench for cleaning spreadsheets, files and SQL databases. Every fix explained, reversible, and checked against ten professional data-cleaning guides.">
+<meta property="og:title" content="DataClean Studio">
+<meta property="og:description" content="Clean spreadsheets, files and SQL databases on your own computer. Free for Windows and macOS.">
+<meta property="og:image" content="assets/img/applied-steps.jpg">
+<link rel="preload" href="assets/fonts/ibm-plex-sans-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#">DataClean Studio</a>
+  <nav aria-label="Sections">
+    <a href="#how">How it works</a>
+    <a href="#databases">Databases</a>
+    <a href="#security">Security</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/Meador793/Data-Clean-Studio">Source</a>
+    <a class="nav-buy" href="#download">Download free</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero" aria-labelledby="hero-title">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="hero-copy">
+    <h1 id="hero-title">Messy data in.<br>Clean data out.</h1>
+    <p class="lede">A free workbench on your own computer for cleaning spreadsheets, files and SQL databases. Every fix is explained, reversible, and backed by ten professional data-cleaning guides.</p>
+    <div class="cta">
+      <a class="btn primary" href="#download">Download free</a>
+      <a class="btn" href="#how">See how it works</a>
+    </div>
+    <ul class="legend" aria-label="What the animation shows">
+      <li><span class="sw clean"></span>clean cell</li>
+      <li><span class="sw outlier"></span>outlier, moved to quarantine</li>
+      <li><span class="sw dup"></span>duplicate, moved to quarantine</li>
+    </ul>
+    <button id="replay" class="replay" type="button">Run the cleaning again</button>
+  </div>
+  <img class="hero-fallback" src="assets/img/applied-steps.jpg" alt="DataClean Studio showing a dataset and its Applied Steps">
+</section>
+
+<section id="how" class="band" aria-labelledby="how-title">
+  <h2 id="how-title">What happens when you load data</h2>
+  <div class="feature">
+    <div class="text">
+      <h3>A health check, before you touch anything</h3>
+      <p>Load a CSV, an Excel workbook (every sheet), JSON, Parquet or a database table. The app scans every column at once and tells you what's wrong:</p>
+      <ul>
+        <li>missing values, including the disguised ones: "N/A", "#N/A", blanks, codes like -999 and dates like 1900-01-01</li>
+        <li>outliers, found with Tukey fences and a robust z-score, with the most extreme values listed</li>
+        <li>IDs keep their leading zeros: 00123 stays 00123</li>
+      </ul>
+    </div>
+    <figure><img loading="lazy" src="assets/img/health-check.jpg" alt="Health check showing missing values and outliers by column"></figure>
+  </div>
+  <div class="feature flip">
+    <div class="text">
+      <h3>Recommendations that say why</h3>
+      <p>Every suggestion explains why the data is messy and which guide the rule comes from. Pick your role (analyst, accountant, biostatistician, quant, supply chain and more) and the advice changes. Accountants never get values filled in. Quants never get extreme returns capped.</p>
+    </div>
+    <figure><img loading="lazy" src="assets/img/profile.jpg" alt="Recommendations ranked by severity, with a column profile"></figure>
+  </div>
+  <div class="feature">
+    <div class="text">
+      <h3>Applied Steps, like Power Query</h3>
+      <p>45 cleaning operations: trim, change type, fill down, split, unpivot, merge, remove duplicates, flag outliers and more. Each one is a step you can preview, reorder, switch off or undo. Your raw data is never changed. Rows that fail a fix go to quarantine with a reason code, so nothing disappears quietly.</p>
+    </div>
+    <figure><img loading="lazy" src="assets/img/applied-steps.jpg" alt="The Applied Steps pane next to a data preview"></figure>
+  </div>
+</section>
+
+<section id="databases" class="band alt" aria-labelledby="db-title">
+  <h2 id="db-title">Clean inside your database</h2>
+  <div class="feature flip">
+    <div class="text">
+      <p>Connect to PostgreSQL, MySQL, SQL Server, Oracle, Redshift, Snowflake, BigQuery, Databricks, DuckDB or SQLite. Your steps turn into SQL for that database and create a new clean table, so the source table is never touched. Rows that fail go into reject tables.</p>
+      <p>Or clean in the app and write the result back in one transaction, with an audit record.</p>
+    </div>
+    <figure><img loading="lazy" src="assets/img/sql-database.jpg" alt="Generated SQL for cleaning inside a database"></figure>
+  </div>
+  <div class="feature">
+    <div class="text">
+      <h3>Local AI, if you want it</h3>
+      <p>Load any GGUF model and it runs entirely on your computer. It can group messy category names ("USA", "U.S.A.", "united states") with a confidence score for you to review. It can also suggest a cleaning plan you approve step by step, and answer questions about your data.</p>
+    </div>
+    <figure><img loading="lazy" src="assets/img/ai-assistant.jpg" alt="The local AI model panel"></figure>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="skins-title">
+  <h2 id="skins-title">Five skins</h2>
+  <div class="skins">
+    <figure><img loading="lazy" src="assets/img/skin-verdigris.jpg" alt="Verdigris skin"><figcaption>Verdigris</figcaption></figure>
+    <figure><img loading="lazy" src="assets/img/skin-blueprint.jpg" alt="Blueprint skin"><figcaption>Blueprint</figcaption></figure>
+    <figure><img loading="lazy" src="assets/img/skin-ledger.jpg" alt="Ledger skin"><figcaption>Ledger</figcaption></figure>
+    <figure><img loading="lazy" src="assets/img/skin-terminal.jpg" alt="Terminal skin"><figcaption>Terminal</figcaption></figure>
+    <figure><img loading="lazy" src="assets/img/skin-high-contrast.jpg" alt="High contrast skin"><figcaption>High contrast</figcaption></figure>
+  </div>
+</section>
+
+<section id="security" class="band alt" aria-labelledby="sec-title">
+  <h2 id="sec-title">Your data stays yours</h2>
+  <div class="cols">
+    <div>
+      <h3>Encrypted in transit</h3>
+      <p>Database connections require TLS and verify the server. The app checks the session really is encrypted, and disconnects if it isn't. The app itself runs over HTTPS on your computer only.</p>
+    </div>
+    <div>
+      <h3>Encrypted at rest</h3>
+      <p>Turn on encrypted downloads and every export is sealed with AES-256-GCM using your passphrase. Uploaded database files stay in memory and never touch the disk.</p>
+    </div>
+    <div>
+      <h3>Nothing leaves your computer</h3>
+      <p>No account, no cloud, no telemetry. The AI model runs locally, and columns that look like personal data are kept out of its prompts unless you allow them.</p>
+    </div>
+  </div>
+</section>
+
+<section id="download" class="buy" aria-labelledby="dl-title">
+  <div class="price-card">
+    <h2 id="dl-title">Download DataClean Studio</h2>
+    <p class="price"><span>Free</span> source code on GitHub</p>
+    <div class="dl">
+      <a class="btn primary big" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-windows-setup.exe">Windows installer <small>.exe</small></a>
+      <a class="btn primary big" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-macos-apple-silicon.zip">Mac · Apple Silicon (M1–M4) <small>.zip</small></a>
+      <a class="btn primary big" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-macos-intel.zip">Mac · Intel <small>.zip</small></a>
+      <a class="btn big ghost" href="https://github.com/Meador793/Data-Clean-Studio/releases/latest/download/DataCleanStudio-windows-portable.zip">Windows portable, no install <small>.zip</small></a>
+    </div>
+    <p class="fine">Windows 10/11 (64-bit) or macOS 11+. The first start downloads Python and packages (a few minutes, needs internet).
+      <a href="https://github.com/Meador793/Data-Clean-Studio/releases">All releases</a> · <a href="https://github.com/Meador793/Data-Clean-Studio">Source code</a></p>
+  </div>
+</section>
+
+<section id="faq" class="band" aria-labelledby="faq-title">
+  <h2 id="faq-title">Questions</h2>
+  <details><summary>What do I need to run it?</summary><p>Windows 10 or 11 (64-bit), or macOS 11 or newer. The first start downloads Python and the app's packages (a few minutes, needs internet). After that it works offline.</p></details>
+  <details><summary>Windows or my Mac warns about the app. Is that normal?</summary><p>Yes. The app isn't code-signed yet. On Windows choose <em>More info → Run anyway</em>. On a Mac, right-click <em>Start DataClean Studio.command</em> and choose <em>Open</em> the first time. Your browser may also warn about the local HTTPS certificate: choose <em>Advanced → Continue to localhost</em>.</p></details>
+  <details><summary>Which Mac download do I need?</summary><p>Apple menu → About This Mac. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.</p></details>
+  <details><summary>Does it need the AI model?</summary><p>No. All cleaning, recommendations and database features work without it. The AI is optional and runs any GGUF model you add.</p></details>
+  <details><summary>Is it really free?</summary><p>Yes. No price, no account, no telemetry. The source code is on GitHub.</p></details>
+</section>
+</main>
+
+<footer class="foot">
+  <p>DataClean Studio · Made by Meador793</p>
+</footer>
+
+<script type="module" src="assets/scene.js"></script>
+</body>
+</html>
