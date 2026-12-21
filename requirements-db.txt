@@ -1,0 +1,11 @@
+# Install only the drivers you need (SQLite needs nothing).
+psycopg2-binary          # PostgreSQL / Supabase / Neon / Aurora
+pymysql                  # MySQL / MariaDB
+pyodbc                   # SQL Server / Azure SQL / Fabric (also install "ODBC Driver 18 for SQL Server")
+oracledb                 # Oracle
+sqlalchemy-redshift      # Amazon Redshift
+redshift_connector
+snowflake-sqlalchemy     # Snowflake
+sqlalchemy-bigquery      # Google BigQuery (auth: gcloud auth application-default login)
+databricks-sqlalchemy    # Databricks SQL warehouses
+duckdb-engine            # DuckDB files

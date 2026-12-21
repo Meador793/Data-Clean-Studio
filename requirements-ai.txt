@@ -1,0 +1,7 @@
+# Local GGUF models via llama.cpp.
+# Windows/macOS/Linux without a C++ compiler, CPU build:
+#   pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+# NVIDIA GPU (CUDA 12.x):
+#   pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
+# Apple Silicon: plain "pip install llama-cpp-python" builds with Metal.
+llama-cpp-python>=0.3

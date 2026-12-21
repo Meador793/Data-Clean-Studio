@@ -1,0 +1,27 @@
+[server]
+# GGUF models and large extracts can be several GB. Uploads are held in memory by Streamlit,
+# so for very large models prefer copying the file into the models/ folder.
+maxUploadSize = 20000
+maxMessageSize = 1000
+headless = false
+
+[client]
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#2D6A5A"
+backgroundColor = "#F4F7F5"
+secondaryBackgroundColor = "#E3EBE6"
+textColor = "#18231E"
+borderColor = "#C9D6CE"
+font = "sans-serif"
+codeFont = "monospace"
+baseRadius = "small"
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#EAF0EC"

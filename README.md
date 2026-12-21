@@ -1,0 +1,150 @@
+# DataClean Studio
+
+A local data-cleaning workbench that works like Power Query and Excel's cleanup tools. It loads files or tables from any SQL database or warehouse, recommends fixes using the bundled **Data Cleaning Guides for AI**, and cleans data in the app or **inside the database** with generated SQL. Local GGUF models (llama.cpp) can help, and nothing leaves your computer.
+
+Raw data is never modified. Every change is a reversible step in an **Applied Steps** list. Bad rows are quarantined with a reason code instead of being silently dropped.
+
+---
+
+## Download and install
+
+Get the latest installers from **[Releases](https://github.com/Meador793/Data-Clean-Studio/releases/latest)**. You don't need Python: the first start downloads it into the app folder (a few minutes, needs internet).
+
+| Your computer | Download | Then |
+|---|---|---|
+| **Windows** | `DataCleanStudio-…-windows-setup.exe` | Run it. No admin rights needed. If SmartScreen warns, click *More info → Run anyway*. Start it from the Start menu or the desktop. |
+| Windows (no install) | `DataCleanStudio-…-windows-portable.zip` | Unzip anywhere and double-click **Start DataClean Studio.bat**. |
+| **Mac with M1/M2/M3/M4** | `DataCleanStudio-…-macos-apple-silicon.zip` | Unzip, then **right-click → Open** on **Start DataClean Studio.command** (first time only; the app isn't notarized). |
+| **Intel Mac** | `DataCleanStudio-…-macos-intel.zip` | Same as above. |
+
+Not sure which Mac you have? Apple menu → *About This Mac*. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.
+
+Each package also has **Install AI support** (local GGUF models) and **Install database drivers** launchers. Run them after the first start if you need those features.
+
+**From source (developers):** `pip install -r requirements.txt` and then `streamlit run app.py`. Or use `run_windows.bat` / `./run_mac_linux.sh`.
+
+## Screenshots
+
+**Recommendations from the guides.** Each one shows why the data is messy, the guide rule it comes from, and a one-click fix.
+
+![Profile and recommendations](docs/screenshots/profile.jpg)
+
+**Applied Steps, Power Query style.** Preview any step, reorder, turn steps on or off, undo.
+
+![Applied steps](docs/screenshots/applied-steps.jpg)
+
+**Clean inside the database.** The steps compile to SQL for your database and create a new table, plus reject tables.
+
+![SQL database](docs/screenshots/sql-database.jpg)
+
+**Local AI with GGUF models.** Runs on your computer; nothing is sent anywhere.
+
+![AI assistant](docs/screenshots/ai-assistant.jpg)
+
+---
+
+## What it does
+
+| Tab | What you do there |
+|---|---|
+| **Load data** | Load CSV/TSV/TXT, Excel (every sheet), JSON/JSONL, Parquet or Feather files. Or connect to PostgreSQL, MySQL/MariaDB, SQL Server/Azure SQL/Fabric, Oracle, Redshift, Snowflake, BigQuery, Databricks, DuckDB or SQLite, then browse schemas, load a table or view (with a row limit), or run a read-only SELECT. |
+| **Profile & recommendations** | See a quality score, column roles, missing values and distributions. Recommendations come from the guides, with *why it's messy*, the guide file each rule comes from, and a ready-made step. **Apply safe fixes** adds only fixes that don't remove, impute or merge values: headers, whitespace, invisible characters, encoding, null tokens and blank rows. |
+| **Clean (Applied Steps)** | The Power Query editor: 45 operations in groups (Columns, Text, Types, Missing values, Rows, Outliers, Mapping, Reshape, Dates, Privacy). You can preview at any step, insert after it, turn steps on or off, reorder, delete or undo. The pane also shows column quality and quarantined rows. You can save or load a recipe. |
+| **AI assistant** | Load any GGUF model. **Normalize categories** maps distinct values with confidence routing (≥0.9 auto, 0.6–0.9 review, below 0.6 left raw). Outputs are limited to your canonical list, and fuzzy grouping works without AI. **Suggest a cleaning plan** proposes steps that you approve one by one. **Ask about this data** answers questions using the guides and the profile. Columns that look like PII are excluded unless you allow them. |
+| **SQL database** | **Clean inside the database**: the steps compile into a CTE chain for your dialect and create a new `<table>_clean` table or view, plus `<table>_clean_rejects_stepN` quarantine tables. You can preview 200 rows, download the `.sql`, or run it after confirming you reviewed it. **Write cleaned data** runs every step in the app and loads the result into a new table in one transaction, with a `_quarantine` table and an `_cleaning_audit` row. |
+| **Compare & drift** | Compare two datasets (last month vs this month, train vs production, raw vs clean). Shows PSI by reference quantiles, KS p-values, null-rate change, unseen categories and schema drift. |
+| **Export & report** | Clean data as CSV, Excel (data, log, quarantine, profiles and recipe sheets), Parquet or JSON. Also the quarantine CSV, the cleaning log (Markdown, following the guides' template), before/after profiles, and the recipe. |
+| **Guides** | Search and read all 10 bundled role guides. |
+
+### How the guides shape the cleaning
+Choose the **Role** and **Analysis type** in the sidebar. Recommendations follow the guide for that role:
+
+- **Missing values** follow the master decision tree. Dashboards get an explicit "Unknown" bucket and no imputed measures. Tree models get an indicator column. Linear, NN or KNN models get median plus an indicator. Inferential statistics point to multiple imputation. Time series get interpolation with a gap limit.
+- **Accountant, Advisor, Biostatistician, Governance and Warehouse roles:** values are never imputed, duplicates are flagged as exceptions, and outliers are flagged only.
+- **Quant role:** extreme values are flagged, never capped. Fat tails are real.
+- **Ecommerce role:** negative quantities are treated as legitimate returns, and zero sales are noted as possible censored demand.
+
+The guides' operating rules are built in:
+- Raw data is immutable.
+- Rows are quarantined, not dropped.
+- You flag before you fill: indicator columns come first.
+- Learned values (medians, outlier bounds) are fitted once and stored in the recipe.
+- Any step that removes more than 1% of rows raises a warning.
+- Escalation items are marked **needs a human**.
+
+---
+
+## Cleaning SQL databases safely
+
+- **The source table is never written to.** The app refuses a write-back target that matches the source.
+- **Custom queries** must be one SELECT or WITH statement. Statements with write keywords are rejected. Connecting with a **read-only database user** is still the best protection.
+- **Passwords** go to the database driver only. They are hidden in the UI and scrubbed from error messages, and never saved.
+- **In-database SQL** uses each engine's safe casts: `TRY_CAST`, `SAFE_CAST`, `TRY_TO_DATE`, `TO_NUMBER … DEFAULT NULL ON CONVERSION ERROR`, or regex guards where no safe cast exists. Values that fail go to reject tables with a reason code.
+- **Steps with no SQL equivalent** are reported, not approximated. These include split column, custom formulas, fuzzy matching, pivot/unpivot, merges, fill down and fixing text encoding. Use **Write cleaned data** for those.
+- **Row limits:** profiling and fitted values use the rows you loaded. In-database SQL runs on the **full** table.
+
+Tested: the SQL generated for SQLite and DuckDB was executed and gives the same rows, columns and quarantine counts as the in-app result. The SQL for all 10 dialects is syntax-checked. Before production use, run the **Preview** on your own warehouse.
+
+| Engine | Notes |
+|---|---|
+| SQL Server | `SELECT … INTO`. Date formats via `TRY_CONVERT` styles (101, 103, 23, 112, 104, 105). No regex or Title case. |
+| SQLite | No regex, SHA-256 or Title case. Inner whitespace is not collapsed. |
+| MySQL | 8.0+ (CTEs, `REGEXP_REPLACE`). |
+| Oracle | 12.2+ (`DEFAULT NULL ON CONVERSION ERROR`). |
+| Snowflake / Oracle | Lower-case column names are left unquoted so they match case-insensitive identifiers. |
+
+---
+
+## Local AI models (GGUF)
+
+1. Install llama.cpp bindings: `install_ai_windows.bat`, or see `requirements-ai.txt` for GPU builds.
+2. Get an **instruct** model in GGUF format. A 3–8B model in Q4_K_M quantization is a good balance on a laptop, for example Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, Phi-3.5-mini-instruct or Mistral-7B-Instruct.
+3. Copy it into `models/` (best for multi-GB files), point to it by path, or upload it in the AI tab.
+4. Choose the context window (8192 is a good default) and GPU layers (0 = CPU, -1 = all on GPU), then click **Load model**.
+
+The AI never edits data directly. It produces a mapping table or step proposals, you review them, and the app applies them as normal Applied Steps. This makes them reproducible and usable in the SQL export.
+
+---
+
+## Automated tests
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -q
+```
+
+There are 20 tests:
+- **Engine** (`tests/test_core.py`): each cleaning operation, quarantine, the 1% row-loss warning, recipes, domain-specific recommendations, the read-only query guard, the "never overwrite the source" guard, SQL results matching pandas on SQLite, the AI output constraints, drift and guide search.
+- **App flows** (`tests/test_app.py`): load data, apply fixes, export Excel; then connect to a database, run SQL in it, and write back.
+
+GitHub Actions runs them on Windows, macOS and Linux for every push. Installers are only published when the tests pass. If you work with an AI assistant: run the tests after every change and paste any failure back into the chat. See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
+
+## Reproduce a cleaning run without the UI
+
+```bash
+python run_recipe.py messy_customers_recipe.json raw.csv clean.csv --quarantine rejects.csv
+```
+
+## Project layout
+
+```
+app.py                 Streamlit UI
+core/steps.py          45 operations, Applied Steps pipeline, quarantine
+core/profile.py        profiling, sentinel / fuzzy-label / PII detection
+core/recommend.py      guide-based recommendations by role and analysis type
+core/sources.py        file readers, database connections, safe write-back
+core/sqlgen.py         recipe → SQL compiler for 10 dialects
+core/llm.py            llama.cpp loader, AI normalizer and planner
+core/drift.py          PSI / KS / schema drift
+core/report.py         cleaning log, Excel workbook
+guides/                the 10 role guides (searchable in the app)
+samples/               messy CSV + SQLite warehouse for trying things out
+tests/                 python -m pytest -q
+installers/            build.py + Windows (.bat, NSIS .nsi) and macOS (.command) launchers
+PROJECT_CONTEXT.md     tech stack, structure and current status, for picking up work in a new AI chat
+```
+
+## Limits
+- In-app cleaning holds data in memory. Load up to a few million rows, or use the row limit and in-database SQL for bigger tables.
+- Excel export is capped at 1,048,575 rows per sheet. Use CSV or Parquet for larger results.
+- Multiple imputation (MICE), KNN imputation and entity resolution beyond fuzzy label grouping are recommended but not built in. Export the data and use your statistics tooling.

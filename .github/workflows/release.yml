@@ -1,0 +1,41 @@
+name: Build installers
+
+# Every change to the app on main publishes a new Release with:
+#   Windows installer (.exe), Windows portable zip, macOS Apple Silicon zip, macOS Intel zip.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".github/workflows/tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: v
+        run: echo "version=$(cat VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Tests must pass before anything ships
+        run: pip install -r requirements.txt pytest && python -m pytest -q
+      - name: Build installers (zips + NSIS setup.exe)
+        run: |
+          sudo apt-get install -y -q nsis
+          python installers/build.py --version ${{ steps.v.outputs.version }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: DataClean Studio ${{ steps.v.outputs.version }}
+          make_latest: "true"
+          files: |
+            dist/*.exe
+            dist/*.zip
+          body: |
+            **Windows:** download `…-windows-setup.exe` and run it (no admin needed). Or use the portable zip.
+            **Mac:** pick `…-macos-apple-silicon.zip` (M1–M4) or `…-macos-intel.zip`. Unzip, then right-click **Start DataClean Studio.command** → **Open**.
+            The first start downloads Python and packages (a few minutes, needs internet). See the README for details.
