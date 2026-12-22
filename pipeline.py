@@ -44,6 +44,8 @@ STARTER_RECIPE = """{"version": 1, "steps": [
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):   # Windows consoles and scheduler logs default to cp1252, which can't print ✗ or →
+        stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("init")
