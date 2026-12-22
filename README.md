@@ -122,6 +122,46 @@ Tested: the SQL generated for SQLite and DuckDB was executed and gives the same 
 
 ---
 
+## Pipelines: automate cleaning like dbt
+
+Saved recipes become **models** in a pipeline project. Each model reads a source (file or database table/query) or another model's output, runs its recipe, saves the result and checks **data tests**. Models run in dependency order (a DAG), so a model that fails stops only the models downstream of it.
+
+```yaml
+# dataclean_project.yml
+name: crm
+sources:
+  raw_customers: {file: data/customers.csv}
+  warehouse:     {url: "${WAREHOUSE_URL}", table: orders, schema: sales}   # passwords stay in env vars
+models:
+  customers_clean:
+    from: raw_customers
+    recipe: recipes/customers_clean.json         # Export & report → Recipe (.json)
+    target: {file: out/customers_clean.parquet}
+    tests:
+      - not_null: email
+      - unique: customer_id
+      - accepted_values: {column: country, values: [US, CA]}
+      - range: {column: age, min: 0, max: 120}
+      - max_quarantine_pct: 5
+  orders_enriched:
+    from: warehouse
+    recipe: recipes/orders.json                  # a Merge step can join `customers_clean`
+    depends_on: [customers_clean]
+    target: {url: "${WAREHOUSE_URL}", table: orders_clean, schema: sales, if_exists: replace}
+```
+
+```bash
+python pipeline.py init my_project              # starter project
+python pipeline.py build --project my_project   # run + test everything
+python pipeline.py run   --select +orders_enriched   # a model and everything upstream (dbt selector syntax)
+python pipeline.py test                         # re-check saved outputs
+python pipeline.py schedule airflow --cron "0 6 * * *"   # also: cron, windows, dagster, prefect, github
+```
+
+- **Exit codes:** 0 means success, 1 means a model or test failed, 2 means the project file is invalid. Every run writes `target/run_results.json`, so any scheduler can alert on failures.
+- **From the app:** open **Export & report → Automate it**. It saves the current recipe as a model, picks tests, runs the pipeline and shows a ready-made scheduler file.
+- **Database targets** use the same safe write-back as the SQL tab: one transaction, a quarantine table and an audit row, and TLS is required.
+
 ## Connect Claude, ChatGPT, Copilot and Gemini (MCP)
 
 DataClean Studio runs a small MCP server, so an AI assistant can push clean, typed tables (**views**) straight into the app. It doesn't edit cells one by one. The tools are:
@@ -192,6 +232,8 @@ core/secure.py         TLS for databases, HTTPS certificate, AES-256-GCM encrypt
 core/skins.py          app skins
 core/report.py         cleaning log, Excel workbook
 core/views.py          MCP view store: validation, formulas, encrypted storage, tokens, OAuth
+core/pipeline.py       dbt-style pipelines: DAG, selectors, data tests, scheduler files
+pipeline.py            pipeline CLI (init / ls / run / test / build / schedule)
 mcp_server.py          MCP server (stdio + Streamable HTTP, OAuth 2.1, API tokens, SSE)
 guides/                the 10 role guides (searchable in the app)
 samples/               messy CSV + SQLite warehouse for trying things out

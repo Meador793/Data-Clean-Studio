@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 UV_VERSION = "0.14.0"
-APP_ITEMS = ["app.py", "desktop.py", "mcp_server.py", "run_recipe.py", "assets", "core", "guides", "samples", "models", ".streamlit", "README.md", "VERSION",
+APP_ITEMS = ["app.py", "desktop.py", "mcp_server.py", "pipeline.py", "run_recipe.py", "assets", "core", "guides", "samples", "models", ".streamlit", "README.md", "VERSION",
              "requirements.txt", "requirements-db.txt", "requirements-ai.txt"]
 SKIP = shutil.ignore_patterns("__pycache__", "*.pyc", "*.sqlite", "*.gguf")
 TARGETS = {

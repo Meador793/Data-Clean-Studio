@@ -33,10 +33,12 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 | `core/drift.py`, `core/report.py`, `core/guides.py` | Drift (PSI/KS), Excel and Markdown reports, guide search |
 | `mcp_server.py` | MCP server: semantic tools (`push_spreadsheet_view`, `update_records`, `get_view_schema`, `list_views`, `get_view`), stdio and Streamable HTTP, OAuth 2.1 (pairing-code consent) and `dcs_` API tokens, SSE `/events` |
 | `core/views.py` | View store for MCP pushes: strict validation with fixable errors, safe formula evaluator, encrypted SQLite storage, tokens, OAuth records, pairing codes |
+| `core/pipeline.py` | dbt-style pipelines: `dataclean_project.yml` (sources → models with recipes → targets), DAG order, `+name`/`name+` selectors, data tests, `run_results.json`, scheduler files (cron, Windows, Airflow, Dagster, Prefect, GitHub Actions) |
+| `pipeline.py` | Pipeline CLI: `init`, `ls`, `run`, `test`, `build`, `schedule` (exit 0 ok / 1 failed / 2 bad project) |
 | `run_recipe.py` | Command-line re-run of a saved recipe |
 | `guides/` | The 10 data-cleaning guides (content, not code) |
 | `installers/` | `build.py` (makes the zips), Windows `.bat` launchers and `.nsi` NSIS installer script, macOS `.command` launchers |
-| `tests/` | `test_core.py` (engine, SQL equivalence, security guards, AI routing), `test_app.py` (UI flows), `test_security.py`, `test_desktop.py`, `test_mcp.py` (MCP tools, validation, formulas, OAuth) |
+| `tests/` | `test_core.py` (engine, SQL equivalence, security guards, AI routing), `test_app.py` (UI flows), `test_security.py`, `test_desktop.py`, `test_mcp.py` (MCP tools, validation, formulas, OAuth), `test_pipeline.py` (DAG, selectors, tests, exit codes, scheduler files) |
 | `samples/` | `messy_customers.csv`. The demo SQLite DB is generated from it at runtime. |
 | `docs/` | Screenshots and the original setup notes |
 | `site/` | The public website (GitHub Pages): 3D hero (Three.js, vendored), free download links |
@@ -81,7 +83,8 @@ python installers/build.py    # build the installer zips into dist/
 - 5 skins, plus a pipeline header strip
 - Runs as desktop software in its own window (no browser, no certificate warning)
 - MCP server (v0.4): Claude Desktop/Code, Copilot in VS Code and Gemini CLI over stdio; Claude.ai, ChatGPT and Copilot Studio over HTTPS tunnel with OAuth 2.1 + PKCE; live-refreshing "AI connections" tab with deep links
-- 48 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
+- Pipelines (v0.5): recipes as models in a DAG with data tests, CLI with exit codes, scheduler integrations, "Automate it" in the Export tab
+- 62 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
 
 **Not yet verified:**
 - A real GGUF model run
@@ -93,7 +96,7 @@ python installers/build.py    # build the installer zips into dist/
 - Entity resolution beyond fuzzy label grouping
 - Signed and notarized macOS app, and a signed Windows installer (removes the security warnings)
 - Saved database connections (in the OS keychain)
-- Scheduled re-runs of recipes (dbt-style pipelines in progress)
+- In-database SQL execution for pipeline models (currently pandas)
 
 ## Working setup
 - **Coding environment:** Claude, with this repo connected. Start a new chat with: *"Read PROJECT_CONTEXT.md in Meador793/Data-Clean-Studio and continue from Current status."*

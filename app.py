@@ -1023,6 +1023,59 @@ with tabs[6]:
                              f"{name}_profile.csv", width="stretch")
         st.markdown("**Reproduce from raw** (command line, same machine or a server):")
         st.code(f'python run_recipe.py "{name}_recipe.json" "<raw input file>" "{name}_clean.csv"', language="bash")
+        with st.expander("Automate it: add to a pipeline (dbt-style, for schedulers)"):
+            from core import pipeline as pl
+            src = S().datasets[name]["source"]
+            st.caption("A pipeline re-runs this recipe on fresh data, checks data tests and saves the result. "
+                       "Run it from the command line or any scheduler (cron, Task Scheduler, Airflow, Dagster, Prefect, "
+                       "GitHub Actions).")
+            c1, c2 = st.columns(2)
+            pdir = c1.text_input("Project folder", value=str(Path(__file__).resolve().parent / "workspace" / "pipelines" / "main"))
+            mname = c2.text_input("Model name", value=pl.re.sub(r"\W+", "_", name).strip("_").lower() or "model")
+            if src.get("type") == "db" or src.get("type") == "query":
+                st.markdown("Source: the same database. The URL comes from an environment variable, so no password is saved.")
+                env = st.text_input("Environment variable holding the database URL", value="DATABASE_URL")
+                scfg = {"url": f"${{{env}}}", **({"table": src["table"], **({"schema": src["schema"]} if src.get("schema") else {})}
+                                                 if src.get("type") == "db" else {"query": src["sql"]})}
+            else:
+                default = str(Path(__file__).resolve().parent / "samples" / "messy_customers.csv") if "sample" in src.get("label", "") else ""
+                scfg = {"file": st.text_input("Where the raw file lives (the pipeline reads it fresh every run)", value=default,
+                                              placeholder=f"e.g. C:/data/{src.get('file', 'input.csv')}")}
+            tgt = st.text_input("Save output to (.parquet, .csv, .xlsx, .json)", value=f"out/{mname}.parquet")
+            tests = []
+            tc = st.columns(3)
+            if nn := tc[0].multiselect("Must not be empty", list(full.df.columns)):
+                tests += [{"not_null": c} for c in nn]
+            if uq := tc[1].multiselect("Must be unique", list(full.df.columns)):
+                tests += [{"unique": c} for c in uq]
+            if (mq := tc[2].number_input("Max % quarantined", 0.0, 100.0, 5.0)) < 100:
+                tests.append({"max_quarantine_pct": mq})
+            if st.button("Save to pipeline", type="primary", disabled=not all(scfg.values())):
+                try:
+                    f = pl.add_model(pdir, mname, f"{mname}_raw", scfg, recipe, {"file": tgt}, tests)
+                    st.session_state.pipe_dir = pdir
+                    st.success(f"Saved model '{mname}' in {f}")
+                except pl.ProjectError as e:
+                    st.error(str(e))
+            if st.session_state.get("pipe_dir"):
+                pd_ = st.session_state.pipe_dir
+                cli_ = Path(__file__).resolve().parent / "pipeline.py"
+                if st.button("Run pipeline now"):
+                    try:
+                        proj = pl.Project.load(pd_)
+                        lines = []
+                        ok = proj.execute("build", log=lines.append)
+                        (st.success if ok else st.error)("All models and tests passed." if ok else "Some models or tests failed.")
+                        st.code("\n".join(lines), language=None)
+                    except pl.ProjectError as e:
+                        st.error(str(e))
+                st.code(f'python "{cli_}" build --project "{pd_}"', language="bash")
+                kind = st.selectbox("Scheduler", ["cron", "windows", "airflow", "dagster", "prefect", "github"],
+                                    format_func={"cron": "cron (macOS/Linux)", "windows": "Windows Task Scheduler",
+                                                 "airflow": "Apache Airflow DAG", "dagster": "Dagster job + schedule",
+                                                 "prefect": "Prefect flow", "github": "GitHub Actions workflow"}.get)
+                st.code(pl.schedule_snippet(kind, pd_, os.sys.executable, str(cli_)),
+                        language={"cron": "bash", "windows": "bat", "github": "yaml"}.get(kind, "python"))
         with st.expander("Preview cleaning log"):
             st.markdown(md)
 

@@ -13,3 +13,4 @@ certifi
 pywebview>=5          # native app window (Edge WebView2 on Windows, WebKit on macOS)
 mcp>=2.3,<3          # MCP server so Claude, ChatGPT, Copilot and Gemini can push views
 uvicorn
+pyyaml>=6            # pipeline project files (dataclean_project.yml)

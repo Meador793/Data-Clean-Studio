@@ -81,3 +81,15 @@ def test_mcp_view_shows_and_opens_in_cleaner(monkeypatch, tmp_path):
     _btn(app, "Open in cleaner").click().run()
     assert not app.exception, app.exception
     assert "Pushed deals" in app.session_state.datasets
+
+
+def test_save_recipe_to_pipeline_and_run(at, tmp_path):
+    _btn(at, "Load sample data").click().run()
+    _btn(at, "Apply ").click().run()
+    _widget(at.text_input, "Project folder").set_value(str(tmp_path / "proj")).run()
+    _btn(at, "Save to pipeline").click().run()
+    assert not at.exception, at.exception
+    assert (tmp_path / "proj" / "dataclean_project.yml").exists()
+    _btn(at, "Run pipeline now").click().run()
+    assert not at.exception, at.exception
+    assert any("All models and tests passed" in s.value for s in at.success), [e.value for e in at.error] + [c.value for c in at.code][-2:]
