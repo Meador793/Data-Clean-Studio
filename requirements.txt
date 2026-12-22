@@ -11,3 +11,5 @@ altair>=5
 cryptography>=42      # TLS certificate + AES-256-GCM encryption of downloads
 certifi
 pywebview>=5          # native app window (Edge WebView2 on Windows, WebKit on macOS)
+mcp>=2.3,<3          # MCP server so Claude, ChatGPT, Copilot and Gemini can push views
+uvicorn

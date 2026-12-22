@@ -61,3 +61,23 @@ def test_database_flow(at, tmp_path):
     assert not at.error, [e.value for e in at.error]
     tables = set(sa.inspect(sa.create_engine(f"sqlite:///{db}")).get_table_names())
     assert {"customers_raw", "customers_raw_clean", "customers_written", "_cleaning_audit"} <= tables
+
+
+def test_mcp_view_shows_and_opens_in_cleaner(monkeypatch, tmp_path):
+    from core import views
+    import streamlit as st
+    monkeypatch.setattr(views, "WORKSPACE", tmp_path)
+    st.cache_resource.clear()        # the app caches its view store per process
+    store = views.Store(tmp_path)
+    v = views.normalize_view("Pushed deals", [{"key": "deal", "label": "Deal", "format": "text"},
+                                              {"key": "amount", "label": "Amount", "format": "currency"}],
+                             [{"deal": "Acme", "amount": 1200.5}], None, "deal")
+    vid, _ = store.put_view(v)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
+    app.query_params["view"] = vid
+    app.run()
+    assert not app.exception, app.exception
+    assert any(d.value.shape == (1, 3) for d in app.dataframe)
+    _btn(app, "Open in cleaner").click().run()
+    assert not app.exception, app.exception
+    assert "Pushed deals" in app.session_state.datasets

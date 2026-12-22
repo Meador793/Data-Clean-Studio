@@ -21,6 +21,7 @@ from core.llm import (INSTALL_HINT, LLMError, LocalLLM, MODELS_DIR, ask, dataset
 from core.profile import health_check, near_duplicate_labels, profile, quality_score
 from core.recommend import ANALYSIS_TYPES, DOMAINS, recommend
 from core.sqlgen import DIALECT_KEYS, compile_recipe, dialect_key, pandas_types
+from core import views as mcpviews
 from core.steps import OPS, Step, StepError, load_recipe, new_step, recipe_json, run_pipeline
 
 APP_DIR = Path(__file__).resolve().parent
@@ -352,7 +353,7 @@ if S().datasets:
 else:
     st.markdown(skins.hero(None, 0, None, 0, None), unsafe_allow_html=True)
 tabs = st.tabs(["Load data", "Profile & recommendations", "Clean (Applied Steps)", "AI assistant",
-                "SQL database", "Compare & drift", "Export & report", "Guides"])
+                "SQL database", "Compare & drift", "Export & report", "Guides", "AI connections (MCP)"])
 
 
 # ====================================================================== 1. load
@@ -1041,3 +1042,134 @@ with tabs[7]:
                           if DOMAINS[S().domain]["folder"] in gl.folders() else 0, format_func=lambda f: f.replace("_", " "))
     file = c2.selectbox("Chapter", gl.files(folder))
     st.markdown(gl.read(folder, file))
+
+
+# ====================================================================== 9. MCP: AI assistants push views here
+@st.cache_resource
+def view_store() -> mcpviews.Store:
+    return mcpviews.Store()
+
+
+@st.cache_resource
+def mcp_proc() -> dict:
+    return {"p": None}     # the optional local HTTP server, shared across reruns
+
+
+def view_frame(v: dict) -> tuple[pd.DataFrame, dict]:
+    df = pd.DataFrame(v["records"], columns=["_id"] + [f["key"] for f in v["fields"]])
+    cfg = {"_id": None}
+    for f in v["fields"]:
+        k, fmt, lab = f["key"], f["format"], f["label"]
+        if fmt == "currency":
+            cfg[k] = st.column_config.NumberColumn(lab, format=f"%,.{f.get('decimals', 2)}f {f.get('currency_code', '')}".rstrip())
+        elif fmt == "percent":
+            df[k] = df[k] * 100
+            cfg[k] = st.column_config.NumberColumn(lab, format=f"%.{f.get('decimals', 1)}f%%")
+        elif fmt == "date":
+            df[k] = pd.to_datetime(df[k], errors="coerce")
+            cfg[k] = st.column_config.DateColumn(lab, format="YYYY-MM-DD")
+        elif fmt == "number":
+            cfg[k] = st.column_config.NumberColumn(lab)
+        else:
+            cfg[k] = st.column_config.TextColumn(lab)
+    return df, cfg
+
+
+with tabs[8]:
+    vs = view_store()
+    st.caption("Claude, ChatGPT, Copilot and Gemini can push clean, typed tables (views) into this app through MCP. "
+               "Views are stored encrypted on this computer and refresh here as the assistant changes them.")
+
+    @st.fragment(run_every="2s")
+    def live_views():
+        all_v = vs.list_views()
+        if not all_v:
+            st.info("No views yet. Connect an assistant below, then ask it to push a table, e.g. "
+                    "\"Clean this spreadsheet and push it to DataClean Studio\".")
+            return
+        ids = [v["view_id"] for v in all_v]
+        want = st.query_params.get("view")
+        pick = st.selectbox("View", ids, index=ids.index(want) if want in ids else 0, key="mcp_view",
+                            format_func=lambda i: next(f"{v['title']}  ·  v{v['version']}" for v in all_v if v["view_id"] == i))
+        v = vs.get_view(pick)
+        df, cfg = view_frame(v)
+        st.dataframe(df, column_config=cfg, hide_index=True, width="stretch", height=min(560, 38 + 35 * len(df)))
+        if v.get("formulas"):
+            st.caption("Formulas: " + "; ".join(f"`{f['target_field']} = {f['expression']}`" for f in v["formulas"]))
+        c1, c2, _ = st.columns([1, 1, 3])
+        if c1.button("Open in cleaner", key="mcp_open", type="primary"):
+            raw = pd.DataFrame(v["records"]).drop(columns="_id").rename(columns={f["key"]: f["label"] for f in v["fields"]})
+            name = add_dataset(v["title"], raw, {"kind": "mcp", "view_id": pick})
+            flash(f"Loaded view '{v['title']}' as dataset '{name}'. Open the Clean tab.")
+            st.rerun()
+        if c2.button("Delete view", key="mcp_del"):
+            vs.delete_view(pick)
+            st.rerun(scope="fragment")
+    live_views()
+
+    st.divider()
+    st.subheader("Connect an assistant")
+    py, srv = Path(os.sys.executable).as_posix(), (Path(__file__).resolve().parent / "mcp_server.py").as_posix()
+    local_tab, remote_tab, sec_tab = st.tabs(["On this computer (recommended)", "Web apps: Claude.ai, ChatGPT, Copilot Studio",
+                                              "Tokens & security"])
+    with local_tab:
+        st.markdown("Desktop assistants start the server themselves over **stdio**: nothing listens on the network.")
+        stdio = {"command": py, "args": [srv, "stdio"]}
+        st.markdown("**Claude Desktop**: Settings → Developer → Edit Config, add to `claude_desktop_config.json`:")
+        st.code(json.dumps({"mcpServers": {"dataclean-studio": stdio}}, indent=2), language="json")
+        st.markdown("**Claude Code** (terminal):")
+        st.code(f'claude mcp add dataclean-studio -- "{py}" "{srv}" stdio', language="bash")
+        st.markdown("**GitHub Copilot in VS Code**: `.vscode/mcp.json` (or MCP: Add Server):")
+        st.code(json.dumps({"servers": {"dataclean-studio": {"type": "stdio", **stdio}}}, indent=2), language="json")
+        st.markdown("**Gemini CLI**: `~/.gemini/settings.json`:")
+        st.code(json.dumps({"mcpServers": {"dataclean-studio": stdio}}, indent=2), language="json")
+    with remote_tab:
+        st.markdown("Web apps reach your computer through an **HTTPS tunnel** you run (for example "
+                    "`cloudflared tunnel --url http://127.0.0.1:8765`). The server itself only listens on 127.0.0.1. "
+                    "They sign in with OAuth 2.1 and you approve each one with a one-time code from this page.")
+        pub = st.text_input("Your tunnel's https URL", placeholder="https://something.trycloudflare.com", key="mcp_pub")
+        st_ = mcp_proc()
+        running = st_["p"] is not None and st_["p"].poll() is None
+        c1, c2 = st.columns(2)
+        if not running and c1.button("Start MCP server (HTTP)", type="primary", disabled=bool(pub) and not pub.startswith("https://")):
+            import subprocess
+            cmd = [os.sys.executable, srv, "http", "--port", "8765"] + (["--public-url", pub] if pub else [])
+            st_["p"] = subprocess.Popen(cmd, cwd=Path(srv).parent)
+            st.rerun()
+        if running:
+            c1.success("Running on 127.0.0.1:8765", icon="🟢")
+            if c2.button("Stop server"):
+                st_["p"].terminate()
+                st_["p"] = None
+                st.rerun()
+        endpoint = (pub.rstrip("/") if pub else "https://<your tunnel>") + "/mcp"
+        st.markdown(f"Endpoint to paste into the app: `{endpoint}`")
+        st.markdown("- **Claude.ai**: Settings → Connectors → Add custom connector → paste the endpoint.\n"
+                    "- **ChatGPT**: Settings → Apps & Connectors → Developer mode → Create → paste the endpoint, OAuth.\n"
+                    "- **Copilot Studio**: Tools → Add tool → Model Context Protocol → paste the endpoint, OAuth 2.0 "
+                    "(dynamic discovery).\n"
+                    "- **Gemini CLI over HTTP**: `{\"mcpServers\": {\"dataclean-studio\": {\"httpUrl\": \"" + endpoint +
+                    "\", \"headers\": {\"Authorization\": \"Bearer <API token>\"}}}}`")
+        if st.button("Show a connection code"):
+            st.session_state.mcp_code = vs.new_pairing_code()
+        if st.session_state.get("mcp_code"):
+            st.markdown(f"### `{st.session_state.mcp_code}`")
+            st.caption("Type this on the approval page your AI app opens. Works once, for 10 minutes.")
+    with sec_tab:
+        st.markdown("API tokens let a client connect without OAuth (header `Authorization: Bearer dcs_…`). "
+                    "Only a hash is stored; a token is shown once.")
+        c1, c2 = st.columns([3, 1])
+        tname = c1.text_input("Token name", placeholder="e.g. work laptop · Gemini CLI", key="mcp_tname")
+        if c2.button("Create token", disabled=not tname):
+            st.session_state.mcp_new_token = vs.create_token(tname)
+        if st.session_state.get("mcp_new_token"):
+            st.code(st.session_state.mcp_new_token, language=None)
+            st.warning("Copy it now; it won't be shown again.", icon="🔑")
+        for t in vs.list_tokens():
+            c1, c2 = st.columns([4, 1])
+            c1.write(f"**{t['name']}** · created {pd.to_datetime(t['created'], unit='s'):%Y-%m-%d}")
+            if c2.button("Revoke", key=f"rev_{t['id']}"):
+                vs.revoke_token(t["id"])
+                st.rerun()
+        st.caption("Views and OAuth records are encrypted at rest (AES-256-GCM, key in workspace/views.key). "
+                   "Every write is validated; bad values come back to the assistant as fixable errors.")

@@ -22,10 +22,16 @@ APP = Path(__file__).resolve().parent
 WORK = APP / "workspace"
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def free_port(preferred: int = 8601) -> int:
+    """The same port each launch when possible, so view links handed out by the MCP server keep working."""
+    for want in (preferred, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", want))
+            except OSError:
+                continue
+            return s.getsockname()[1]
+    raise RuntimeError("no free local port")
 
 
 def server_command(port: int, cert: Path, key: Path) -> list[str]:
@@ -43,7 +49,9 @@ def start_server() -> tuple[subprocess.Popen, str]:
     log = open(WORK / "app.log", "w", encoding="utf-8")
     proc = subprocess.Popen(server_command(port, cert, key), cwd=APP, stdout=log, stderr=subprocess.STDOUT,
                             creationflags=0x08000000 if os.name == "nt" else 0)   # CREATE_NO_WINDOW: no console flash
-    return proc, f"https://localhost:{port}"
+    url = f"https://localhost:{port}"
+    (WORK / "ui_url.txt").write_text(url)     # deep links returned by mcp_server.py
+    return proc, url
 
 
 def wait_ready(proc: subprocess.Popen, url: str, timeout: float = 90) -> None:

@@ -122,6 +122,30 @@ Tested: the SQL generated for SQLite and DuckDB was executed and gives the same 
 
 ---
 
+## Connect Claude, ChatGPT, Copilot and Gemini (MCP)
+
+DataClean Studio runs a small MCP server, so an AI assistant can push clean, typed tables (**views**) straight into the app. It doesn't edit cells one by one. The tools are:
+
+| Tool | What it does |
+|---|---|
+| `get_view_schema` | Formats, limits and formula rules, plus an existing view's fields |
+| `push_spreadsheet_view` | Create or replace a view: title, fields (`text`, `number`, `currency`, `percent`, `date`), records, optional formulas and key field |
+| `update_records` | Patch records by `_id` or natural key; `upsert` inserts new ones; formulas recalculate |
+| `list_views`, `get_view` | Read views back |
+
+- **Formulas** are named-field expressions such as `margin = (revenue - cost) / revenue`. The app recalculates them whenever values change. A safe parser handles them (no `eval`), and dividing by zero gives an empty value.
+- **Validation** is strict, and errors tell the assistant how to fix them, e.g. `records[3].close_date: must be ISO YYYY-MM-DD, got "Q1"`.
+- **Live refresh:** the **AI connections (MCP)** tab updates as the assistant writes. Every tool call returns a link to the view. Other UIs can subscribe to Server-Sent Events at `/events`.
+
+**Connecting:**
+- **Claude Desktop, Claude Code, Copilot in VS Code and Gemini CLI** start the server over stdio, so nothing listens on the network. The tab shows the exact config for each one.
+- **Claude.ai, ChatGPT (developer mode) and Copilot Studio** connect over HTTPS. Run a tunnel such as `cloudflared tunnel --url http://127.0.0.1:8765` and start the server from the tab with the tunnel URL. Paste `<tunnel>/mcp` into the app. It signs in with OAuth 2.1 + PKCE (dynamic client registration), and you approve each connection with a one-time 8-digit code shown in DataClean Studio.
+- **API tokens** (`dcs_…`, per workspace) also work as a `Bearer` header. Only their hash is stored, and you can revoke them.
+
+The HTTP server only listens on 127.0.0.1 and rejects requests without a token. It also has DNS-rebinding protection. Views are stored AES-256-GCM encrypted.
+
+Command line: `python mcp_server.py stdio` · `python mcp_server.py http --port 8765 [--public-url https://…]` · `python mcp_server.py token "name"`
+
 ## Local AI models (GGUF)
 
 1. Install llama.cpp bindings: `install_ai_windows.bat`, or see `requirements-ai.txt` for GPU builds.
@@ -167,6 +191,8 @@ core/drift.py          PSI / KS / schema drift
 core/secure.py         TLS for databases, HTTPS certificate, AES-256-GCM encryption of downloads
 core/skins.py          app skins
 core/report.py         cleaning log, Excel workbook
+core/views.py          MCP view store: validation, formulas, encrypted storage, tokens, OAuth
+mcp_server.py          MCP server (stdio + Streamable HTTP, OAuth 2.1, API tokens, SSE)
 guides/                the 10 role guides (searchable in the app)
 samples/               messy CSV + SQLite warehouse for trying things out
 tests/                 python -m pytest -q

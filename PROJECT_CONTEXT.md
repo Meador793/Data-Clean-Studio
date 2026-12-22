@@ -31,10 +31,12 @@ A local data-cleaning app, similar to Power Query. It cleans files and SQL datab
 | `core/secure.py` | Encryption: TLS for databases, verifying the session is encrypted, a localhost HTTPS certificate, AES-256-GCM for downloads |
 | `core/skins.py` | Skins (Streamlit theme + CSS) and the pipeline header strip |
 | `core/drift.py`, `core/report.py`, `core/guides.py` | Drift (PSI/KS), Excel and Markdown reports, guide search |
+| `mcp_server.py` | MCP server: semantic tools (`push_spreadsheet_view`, `update_records`, `get_view_schema`, `list_views`, `get_view`), stdio and Streamable HTTP, OAuth 2.1 (pairing-code consent) and `dcs_` API tokens, SSE `/events` |
+| `core/views.py` | View store for MCP pushes: strict validation with fixable errors, safe formula evaluator, encrypted SQLite storage, tokens, OAuth records, pairing codes |
 | `run_recipe.py` | Command-line re-run of a saved recipe |
 | `guides/` | The 10 data-cleaning guides (content, not code) |
 | `installers/` | `build.py` (makes the zips), Windows `.bat` launchers and `.nsi` NSIS installer script, macOS `.command` launchers |
-| `tests/` | `test_core.py` (engine, SQL equivalence, security guards, AI routing), `test_app.py` (UI flows) |
+| `tests/` | `test_core.py` (engine, SQL equivalence, security guards, AI routing), `test_app.py` (UI flows), `test_security.py`, `test_desktop.py`, `test_mcp.py` (MCP tools, validation, formulas, OAuth) |
 | `samples/` | `messy_customers.csv`. The demo SQLite DB is generated from it at runtime. |
 | `docs/` | Screenshots and the original setup notes |
 | `site/` | The public website (GitHub Pages): 3D hero (Three.js, vendored), free download links |
@@ -58,6 +60,7 @@ python installers/build.py    # build the installer zips into dist/
    - AI output is constrained and reviewed before it is applied.
    - Database connections require TLS by default and refuse unencrypted sessions.
    - Downloads can be encrypted; uploaded database files never touch disk.
+   - The MCP HTTP server listens on 127.0.0.1 only and rejects calls without a valid OAuth or `dcs_` token. Views, tokens and OAuth records are encrypted or hashed at rest. Formulas never run `eval`.
 3. **Adding an operation:** add an `@op` in `core/steps.py`. If it has a SQL equivalent, add `c_<key>` in `core/sqlgen.py` and set `sql="<key>"`. Add a test.
 4. **Adding a recommendation:** add it in `core/recommend.py` and cite the guide file it comes from.
 5. **New features need a test.** Use `tests/test_core.py` for logic and `tests/test_app.py` for UI flows.
@@ -77,7 +80,8 @@ python installers/build.py    # build the installer zips into dist/
 - Encryption in transit (DB TLS enforced and verified, HTTPS for the app) and at rest (encrypted downloads, in-memory uploads)
 - 5 skins, plus a pipeline header strip
 - Runs as desktop software in its own window (no browser, no certificate warning)
-- 34 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
+- MCP server (v0.4): Claude Desktop/Code, Copilot in VS Code and Gemini CLI over stdio; Claude.ai, ChatGPT and Copilot Studio over HTTPS tunnel with OAuth 2.1 + PKCE; live-refreshing "AI connections" tab with deep links
+- 48 automated tests in CI on 3 operating systems, plus a real PostgreSQL job
 
 **Not yet verified:**
 - A real GGUF model run
@@ -89,7 +93,7 @@ python installers/build.py    # build the installer zips into dist/
 - Entity resolution beyond fuzzy label grouping
 - Signed and notarized macOS app, and a signed Windows installer (removes the security warnings)
 - Saved database connections (in the OS keychain)
-- Scheduled re-runs of recipes
+- Scheduled re-runs of recipes (dbt-style pipelines in progress)
 
 ## Working setup
 - **Coding environment:** Claude, with this repo connected. Start a new chat with: *"Read PROJECT_CONTEXT.md in Meador793/Data-Clean-Studio and continue from Current status."*
